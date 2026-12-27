@@ -471,6 +471,165 @@ async function seedBoard(pair, setup) {
   }
 }
 
+// Freeze the turn timer before loading the board. CSS animations still use
+// the browser's native timeline, so we can seek their actual poses.
+async function seedIdleBoard(pair) {
+  for (const page of [pair.host, pair.guest]) {
+    await page.clock.install({ time: 1000 });
+    await page.clock.pauseAt(60_000);
+  }
+  await seedBoard(pair, (state) => {
+    state.pieces[0].pos = { x: 0, y: 0 };
+    state.pieces[1].kind = "cat";
+    state.pieces[8].kind = "cat";
+    state.pieces[8].pos = { x: 5, y: 5 };
+  });
+}
+
+function dancingCats(page) {
+  return page
+    .locator(".piece img")
+    .evaluateAll(
+      (imgs) => imgs.filter((img) => img.getAnimations().length).length,
+    );
+}
+
+test("cats dance more as either player thinks and settle on the next move", async ({
+  browser,
+}) => {
+  const pair = await createPair(browser);
+  const { host, guest } = pair;
+  try {
+    await seedIdleBoard(pair);
+    for (const page of [host, guest]) {
+      await page.clock.fastForward(6000);
+      expect(await dancingCats(page)).toBe(0);
+      if (page === host) await page.locator('[data-kind="cat"]').click();
+      let previous;
+      for (const elapsed of [4000, 10000, 10000]) {
+        await page.clock.fastForward(elapsed);
+        expect(await dancingCats(page)).toBe(2);
+        const poses = await page.locator(".piece img").evaluateAll((imgs) =>
+          imgs.map((img) => {
+            const [dance] = img.getAnimations();
+            const { duration, delay } = dance.effect.getTiming();
+            dance.pause();
+            dance.currentTime = delay + duration / 4;
+            const pose = new DOMMatrix(getComputedStyle(img).transform);
+            return { duration, lean: Math.abs(pose.b), lift: -pose.f };
+          }),
+        );
+        for (const [i, pose] of poses.entries()) {
+          expect(pose.lean).toBeGreaterThan(0);
+          if (previous) {
+            expect(pose.duration).toBeLessThan(previous[i].duration);
+            expect(pose.lean).toBeGreaterThan(previous[i].lean);
+            expect(pose.lift).toBeGreaterThan(previous[i].lift);
+          }
+        }
+        previous = poses;
+      }
+      await inspectMotion(page);
+    }
+    await host.getByRole("button", { name: "C3: Empty" }).click();
+    for (const page of [host, guest]) {
+      await expect
+        .poll(() => page.evaluate(() => window.motionLog.length))
+        .toBe(1);
+      expect(await dancingCats(page)).toBe(0);
+      await finishMotion(page, 0);
+      await expect(page.locator(".board-footnote")).toContainText("MOVE 1");
+      await page.clock.fastForward(9999);
+      expect(await dancingCats(page)).toBe(0);
+      await page.clock.fastForward(1);
+      expect(await dancingCats(page)).toBe(3);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect.poll(() => dancingCats(page)).toBe(0);
+      await page.clock.fastForward(50_000);
+      await expect(page.locator(".piece img:visible")).toHaveCount(3);
+      await page.clock.fastForward(6000);
+      await expect(page.locator(".piece img:visible")).toHaveCount(3);
+      await expect(page.locator(".piece .resting:visible")).toHaveCount(0);
+    }
+    expect(pair.errors).toEqual([]);
+  } finally {
+    await pair.hostContext.close();
+    await pair.guestContext.close();
+  }
+});
+
+test("after a minute cats knead with alternating paws, curl up and wake on a move", async ({
+  browser,
+}) => {
+  const pair = await createPair(browser);
+  const { host, guest } = pair;
+  try {
+    await seedIdleBoard(pair);
+    const savedGame = async () =>
+      (await (await host.request.get(`/api/games/${pair.id}`)).json()).game;
+    const before = await savedGame();
+    for (const page of [host, guest]) {
+      await page.clock.fastForward(59_999);
+      expect(await dancingCats(page)).toBe(2);
+      await page.clock.fastForward(1);
+      expect(await dancingCats(page)).toBe(0);
+      const resting = page.locator(".piece .resting:visible");
+      await expect(resting).toHaveCount(2);
+      const strokes = await resting.evaluateAll((cats) =>
+        cats.map((cat) => {
+          const [left, right] = cat.querySelectorAll(".paw");
+          return [0.25, 0.75].map((beat) => {
+            for (const paw of [left, right]) {
+              const [animation] = paw.getAnimations();
+              const { duration, delay } = animation.effect.getTiming();
+              animation.pause();
+              animation.currentTime = delay + duration * beat;
+            }
+            return (
+              left.getBoundingClientRect().bottom -
+              right.getBoundingClientRect().bottom
+            );
+          });
+        }),
+      );
+      for (const [left, right] of strokes) {
+        expect(left).toBeGreaterThan(3);
+        expect(right).toBeLessThan(-3);
+      }
+      await page.clock.fastForward(6000);
+      const asleep = await resting.evaluateAll((cats) =>
+        cats.map((cat) => {
+          for (const animation of cat.getAnimations({ subtree: true }))
+            animation.finish();
+          const opacity = (part) =>
+            Number(getComputedStyle(cat.querySelector(part)).opacity);
+          return (
+            cat.querySelector(".sleepy-head").getBBox().width > 0 &&
+            opacity(".paw") === 0 &&
+            opacity(".curled-tail") > 0 &&
+            opacity(".snooze") > 0
+          );
+        }),
+      );
+      expect(asleep).toEqual([true, true]);
+      await expect(page.getByRole("button", { name: "C3: Empty" })).toBeEnabled(
+        { enabled: page === host },
+      );
+    }
+    expect(await savedGame()).toEqual(before);
+    await host.getByRole("button", { name: "C3: Empty" }).click();
+    for (const page of [host, guest]) {
+      await expect(page.locator(".board-footnote")).toContainText("MOVE 1");
+      await expect(page.locator(".piece img:visible")).toHaveCount(3);
+      await expect(page.locator(".piece .resting:visible")).toHaveCount(0);
+    }
+    expect(pair.errors).toEqual([]);
+  } finally {
+    await pair.hostContext.close();
+    await pair.guestContext.close();
+  }
+});
+
 test("saved replay repeats locally on either phone with blocked nudges and an off-board cat", async ({
   browser,
 }) => {

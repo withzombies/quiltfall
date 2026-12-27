@@ -107,8 +107,12 @@ start fresh; this cannot recover earlier games. Share invites privately: the fir
 person to explicitly join takes the second seat. If copying a link is blocked,
 the app selects it for you to copy manually.
 
-Placement, nudges, off-bed tumbles, and celebrations are animated. Your device's
-**reduced motion** preference is respected.
+Take your time. After ten seconds, the cats start to sway. The longer you
+think, the livelier they dance. After a minute they knead the quilt and curl
+up for a nap. Your next move wakes them up.
+
+Your device's **reduced motion** setting turns off animations while
+you think, during moves, and at the end of a game.
 
 Missed a move? Choose **Replay last move** beside the move information to watch
 the latest placement, nudges, and any graduation choices resolved so far. Either

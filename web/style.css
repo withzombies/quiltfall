@@ -517,7 +517,7 @@ input:disabled {
   will-change: transform;
   transform-origin: center 80%;
 }
-.piece img {
+.piece > .cat {
   width: 85%;
   height: 85%;
   object-fit: contain;
@@ -525,10 +525,168 @@ input:disabled {
 .cat.owner-1 {
   filter: hue-rotate(80deg) saturate(0.35);
 }
-.piece.kitten img {
+.piece.kitten > .cat {
   width: 78%;
   height: 78%;
-  transform: translateY(3%);
+  translate: 0 3%;
+}
+
+/* Idle motion belongs to the art inside each piece, leaving moves and taps alone. */
+.resting {
+  display: none;
+  --stagger: calc(var(--diagonal, 0) * 45ms);
+  --chin: 2px;
+  --tuck: 10px;
+}
+:is(.piece.kitten, .pick[data-kind="kitten"]) .resting {
+  --chin: -9px;
+  --tuck: -1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Four, six, then eight two-steps per ten seconds, with a wave across the quilt. */
+  [data-idle="sway"] {
+    --dance-period: 2.5s;
+    --tilt: 4deg;
+    --hop: 0%;
+    --dip: 0.98;
+  }
+  [data-idle="bounce"] {
+    --dance-period: calc(10s / 6);
+    --tilt: 7deg;
+    --hop: -3.5%;
+    --dip: 0.95;
+  }
+  [data-idle="jig"] {
+    --dance-period: 1.25s;
+    --tilt: 11deg;
+    --hop: -7%;
+    --dip: 0.9;
+  }
+  .piece.kitten {
+    --spring: 2;
+  }
+  .cat.owner-1 {
+    --direction: -1;
+  }
+  :is([data-idle="sway"], [data-idle="bounce"], [data-idle="jig"]) .idle-cat {
+    --lean: calc(var(--tilt) * var(--direction, 1));
+    --lift: calc(var(--hop) * var(--spring, 1));
+    transform-origin: 50% 88%;
+    animation: idle-dance var(--dance-period) ease-in-out infinite;
+    animation-delay: calc(var(--dance-period) * var(--diagonal, 0) / 72);
+  }
+  :is([data-idle="knead"], [data-idle="sleep"]) .idle-cat {
+    display: none;
+  }
+  :is([data-idle="knead"], [data-idle="sleep"]) .resting {
+    display: block;
+  }
+  .sleepy-head {
+    transform-origin: 50px 55px;
+    transform: translateY(var(--chin));
+  }
+  .snooze,
+  .curled-tail {
+    opacity: 0;
+  }
+  [data-idle="knead"] .paw,
+  [data-idle="knead"] .sleepy-head {
+    animation: knead 1.1s ease-in-out var(--stagger) 5;
+  }
+  [data-idle="knead"] .right-paw {
+    animation-direction: reverse;
+  }
+  [data-idle="knead"] .sleepy-head {
+    animation-name: knead-nod;
+  }
+  [data-idle="sleep"] .sleepy-head,
+  [data-idle="sleep"] .haunches {
+    transition: transform 1s ease-in-out var(--stagger);
+  }
+  [data-idle="sleep"] .sleepy-head {
+    transform: translate(-11px, var(--tuck)) rotate(-12deg);
+  }
+  [data-idle="sleep"] .haunches {
+    transform-origin: 50px 90px;
+    transform: translateX(6px) scale(1.12, 0.86);
+  }
+  [data-idle="sleep"] .raised-tail,
+  [data-idle="sleep"] .paw {
+    transform: translateY(5px) scale(0.8);
+    opacity: 0;
+    transition:
+      transform 0.55s,
+      opacity 0.4s;
+    transition-delay: var(--stagger);
+  }
+  .curled-tail {
+    transform-origin: 80px 72px;
+    transform: scaleX(0.1);
+  }
+  [data-idle="sleep"] .curled-tail {
+    opacity: 1;
+    transform: none;
+    transition:
+      transform 0.8s ease-out,
+      opacity 0.2s;
+    transition-delay: calc(var(--stagger) + 0.2s);
+  }
+  .snooze {
+    transform: translateY(7px);
+  }
+  [data-idle="sleep"] .snooze {
+    opacity: 0.82;
+    transform: none;
+    transition:
+      transform 1.2s ease-out,
+      opacity 1.2s;
+    transition-delay: calc(var(--stagger) + 0.85s);
+  }
+  body:has(dialog[open]) [data-idle] :is(.idle-cat, .resting *) {
+    animation-play-state: paused;
+  }
+}
+@keyframes idle-dance {
+  0%,
+  100% {
+    transform: none;
+  }
+  8%,
+  47%,
+  86% {
+    transform: scale(calc(2 - var(--dip)), var(--dip));
+    animation-timing-function: ease-out;
+  }
+  25% {
+    transform: translateY(var(--lift)) rotate(var(--lean));
+    animation-timing-function: ease-in;
+  }
+  68% {
+    transform: translateY(var(--lift)) rotate(calc(-1 * var(--lean)));
+    animation-timing-function: ease-in;
+  }
+}
+@keyframes knead {
+  25% {
+    transform: translateY(3px) scale(1.15, 0.85);
+  }
+  75% {
+    transform: translateY(-10px) scale(0.94, 1.08);
+  }
+}
+@keyframes knead-nod {
+  25% {
+    translate: -2px 0;
+    rotate: -5deg;
+  }
+  50% {
+    translate: 0 -3px;
+    rotate: 0deg;
+  }
+  75% {
+    translate: 2px 0;
+    rotate: 5deg;
+  }
 }
 .board-footnote {
   max-width: 464px;
@@ -556,7 +714,7 @@ input:disabled {
   color: var(--ink);
   min-width: 138px;
 }
-.pick img {
+.pick .cat {
   width: 38px;
   height: 38px;
 }
@@ -1041,7 +1199,7 @@ dialog h2 {
     padding: 7px 13px;
     min-width: 126px;
   }
-  .pick img {
+  .pick .cat {
     width: 34px;
     height: 34px;
   }

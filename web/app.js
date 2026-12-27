@@ -25,6 +25,7 @@ let verification = null;
 let busy = false;
 let animating = false;
 let motionController = null;
+let idleTimers = [];
 let routeEpoch = 0;
 let selectedKind = "kitten";
 let selectedOption = 0;
@@ -88,8 +89,28 @@ async function loadProfile(epoch = routeEpoch) {
   }
 }
 
-function cat(kind, owner, extra = "") {
-  return `<img src="/${kind === "cat" ? "adult" : "cat"}.svg" class="cat owner-${owner} ${extra}" alt="" draggable="false">`;
+function cat(kind, owner, canIdle = false) {
+  const src = kind === "cat" ? "/adult.svg" : "/cat.svg";
+  const image = `<img src="${src}" class="cat owner-${owner} ${canIdle ? "idle-cat" : ""}" alt="" draggable="false">`;
+  return canIdle ? image + restingCat(kind, owner) : image;
+}
+
+function restingCat(kind, owner) {
+  // Use the same face with sleepy eyelids, and move the paws independently.
+  const paw = `<path d="M-10 0c0-13 20-13 20 0 0 9-20 9-20 0Z" fill="#f6cda6"/>
+    <path d="M-3 2v4m6-4v4" stroke-width="2"/>`;
+  return `<svg class="cat owner-${owner} resting" viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="#705044" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <use class="raised-tail" href="#${kind}-tail"/>
+    <use class="haunches" href="#${kind}-haunches"/>
+    <use class="sleepy-head" href="#${kind}-sleepy-head"/>
+    <g transform="translate(34 86)"><g class="paw">${paw}</g></g>
+    <g transform="translate(66 86)"><g class="paw right-paw">${paw}</g></g>
+    <g class="curled-tail">
+      <path d="M80 60C106 85 69 101 35 91C25 88 29 75 38 78C60 83 78 81 76 68" fill="#df9e6c"/>
+      <path d="M50 83l-1 8m15-8 1 7m12-12 4 5" stroke="#bd7c51" stroke-width="4"/>
+    </g>
+    <path class="snooze" d="M72 22h7l-7 7h7m3-21h11L82 19h11" stroke-width="3.5"/>
+  </svg>`;
 }
 
 function date(seconds) {
@@ -433,6 +454,7 @@ function renderGame() {
   }
   const waiting = players.length < 2;
   const counts = poolCounts(shown, current.you);
+  const onQuilt = state.pieces.filter((piece) => piece.pos);
   if (!replay && counts[selectedKind] === 0)
     selectedKind = counts.kitten ? "kitten" : "cat";
   const options =
@@ -448,6 +470,8 @@ function renderGame() {
   }
   const selected = options[selectedOption] ?? [];
   const eligible = !busy && !animating && connected && !replay;
+  if (eligible && !waiting && !finished) startIdleMotion();
+  else stopIdleMotion();
   const yourGraduation =
     !replay &&
     state.phase.type === "graduation" &&
@@ -490,7 +514,7 @@ function renderGame() {
     <div class="board-footnote"><span>A LITTLE NUDGE GOES A LONG WAY</span><span>MOVE ${state.move_count}</span></div>
     ${replayControls()}
     ${finished && !replay ? '<div class="rematch-controls" aria-live="polite"></div>' : ""}
-    ${!replay && !waiting && !finished && state.phase.type === "placement" ? `<div class="piece-picker" aria-label="Choose a piece">${["kitten", "cat"].map((kind) => `<button class="pick ${kind === selectedKind ? "selected" : ""}" data-kind="${kind}" aria-pressed="${kind === selectedKind}" ${counts[kind] && eligible && state.turn === current.you ? "" : "disabled"}>${cat(kind, current.you)}<span><strong>${kind === "cat" ? "Cat" : "Kitten"}</strong><small>${counts[kind]} in your pool</small></span></button>`).join("")}</div>` : ""}
+    ${!replay && !waiting && !finished && state.phase.type === "placement" ? `<div class="piece-picker" aria-label="Choose a piece">${["kitten", "cat"].map((kind) => `<button class="pick ${kind === selectedKind ? "selected" : ""}" data-kind="${kind}" aria-pressed="${kind === selectedKind}" ${counts[kind] && eligible && state.turn === current.you ? "" : "disabled"}>${cat(kind, current.you, !onQuilt.length && kind === selectedKind)}<span><strong>${kind === "cat" ? "Cat" : "Kitten"}</strong><small>${counts[kind]} in your pool</small></span></button>`).join("")}</div>` : ""}
     ${waiting ? `<div class="invite-box"><p>Every quilt needs a second cat person.</p><div class="invite-link"><input id="invite-url" aria-label="Invite link" readonly value="${escape(location.origin + "/invite/" + gameId)}"><button class="button" id="copy-invite">Copy link</button></div><p class="small" style="margin:8px 0 0">Send this link to your partner. Keep it just between you.</p></div>` : ""}
     ${
       groups.length && yourGraduation
@@ -518,13 +542,14 @@ function renderGame() {
     renderGame();
   });
   const layer = document.querySelector(".pieces-layer");
-  for (const piece of state.pieces.filter((p) => p.pos)) {
+  for (const piece of onQuilt) {
     const node = existing.get(piece.id) ?? pieceNode(piece);
     if (!node.classList.contains(piece.kind)) {
       node.className = `piece ${piece.kind}`;
-      node.innerHTML = cat(piece.kind, piece.owner);
+      node.innerHTML = cat(piece.kind, piece.owner, true);
     }
     position(node, piece.pos);
+    node.style.setProperty("--diagonal", piece.pos.x + piece.pos.y);
     layer.append(node);
   }
   document.querySelectorAll(".square.available").forEach((square) =>
@@ -574,11 +599,34 @@ function pieceNode(piece) {
   const node = document.createElement("div");
   node.className = `piece ${piece.kind}`;
   node.dataset.piece = piece.id;
-  node.innerHTML = cat(piece.kind, piece.owner);
+  node.innerHTML = cat(piece.kind, piece.owner, true);
   return node;
 }
 
+function startIdleMotion() {
+  // Choosing a piece or highlighting a group redraws the same turn.
+  if (idleTimers.length) return;
+  idleTimers = [
+    [10, "sway"],
+    [20, "bounce"],
+    [30, "jig"],
+    [60, "knead"],
+    [66, "sleep"],
+  ].map(([seconds, step]) =>
+    setTimeout(() => {
+      root.dataset.idle = step;
+    }, seconds * 1000),
+  );
+}
+
+function stopIdleMotion() {
+  for (const timer of idleTimers) clearTimeout(timer);
+  idleTimers = [];
+  delete root.dataset.idle;
+}
+
 function lockMoves() {
+  stopIdleMotion();
   root.setAttribute("aria-busy", String(!replay));
   root
     .querySelectorAll(
@@ -590,6 +638,7 @@ function lockMoves() {
 }
 
 function stopMotion() {
+  stopIdleMotion();
   motionController?.abort();
   replay?.controller.abort();
   replay = null;
@@ -734,6 +783,7 @@ function enqueue(next, animate = true) {
     const previous = current;
     const sameDecisionPlayer =
       previous && decisionPlayer(previous) === decisionPlayer(next);
+    stopIdleMotion();
     current = next;
     if (
       previous &&

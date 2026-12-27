@@ -328,6 +328,11 @@ pub fn router(app: App) -> Router {
 }
 
 async fn index(State(app): State<App>, OriginalUri(uri): OriginalUri) -> Response {
+    // Local SVG references keep WebKit from fetching the cats again on each redraw.
+    const PIECE_ART: &str = concat!(
+        include_str!("../web/cat.svg"),
+        include_str!("../web/adult.svg")
+    );
     let invite = uri.path().starts_with("/invite/");
     let title = if invite {
         "You’re invited to the quilt"
@@ -379,7 +384,9 @@ async fn index(State(app): State<App>, OriginalUri(uri): OriginalUri) -> Respons
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),
             (header::CACHE_CONTROL, "no-cache"),
         ],
-        include_str!("../web/index.html").replace("<!-- link-preview -->", &metadata),
+        include_str!("../web/index.html")
+            .replace("<!-- link-preview -->", &metadata)
+            .replace("<!-- piece-art -->", PIECE_ART),
     )
         .into_response()
 }
