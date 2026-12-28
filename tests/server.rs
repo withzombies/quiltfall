@@ -1547,3 +1547,60 @@ async fn review_requires_a_finished_game_and_a_seat_and_survives_restart() {
     );
     assert_eq!(snapshot(&routes, &id, &host).await["game"], end["game"]);
 }
+
+#[tokio::test]
+async fn jumping_to_a_decision_recovers_the_same_proof_as_replaying_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!("sqlite://{}", dir.path().join("jump.db").display());
+    let state = App::open(&url, false).await.unwrap();
+    let routes = router(state.clone());
+    let (id, host, _) = create(&routes, "Roo").await;
+    let guest = join(&routes, &id, "Bean").await;
+    let actions = format!("/api/games/{id}/actions");
+    let mut snap = snapshot(&routes, &id, &host).await;
+    for code in include_str!("fixtures/kitten-reply.game").split_whitespace() {
+        let actor = snap["game"]["state"]["turn"].as_u64().unwrap() as usize;
+        let [k, x, y] = *code.as_bytes() else {
+            panic!("invalid move")
+        };
+        let kind = if k == b'c' { "cat" } else { "kitten" };
+        let action = json!({
+            "revision": snap["game"]["revision"],
+            "action": {"type": "place", "kind": kind, "x": x - b'A', "y": y - b'1'}
+        });
+        let res = request(&routes, "POST", &actions, [&host, &guest][actor], action).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        snap = body(res).await;
+    }
+    let rev = snap["game"]["revision"].as_i64().unwrap();
+    let resign = json!({"revision":rev,"action":{"type":"resign"}});
+    assert_eq!(
+        request(&routes, "POST", &actions, &host, resign)
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    let review = |n| format!("/api/games/{id}/analysis/{n}");
+    let jumped = body(request(&routes, "GET", &review(rev), &guest, json!(null)).await).await;
+    assert_eq!(
+        jumped["suggested"],
+        json!({"type":"place","kind":"kitten","x":3,"y":2})
+    );
+    assert_eq!(jumped["forced_in"], 9);
+    assert_eq!(jumped["grade"], "Blunder");
+    assert!(jumped.get("continuation").is_none());
+    state.pool.close().await;
+    let routes = router(App::open(&url, false).await.unwrap());
+    let prior = body(request(&routes, "GET", &review(rev - 1), &host, json!(null)).await).await;
+    assert_eq!(prior["forcing_reply"], jumped["suggested"]);
+    assert_eq!(
+        body(request(&routes, "GET", &review(rev), &host, json!(null)).await).await,
+        jumped
+    );
+    assert_eq!(
+        request(&routes, "GET", &review(rev + 2), &host, json!(null))
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+}

@@ -19,7 +19,7 @@ impl Pos {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Piece {
     pub id: u8,
     pub owner: u8,
@@ -27,7 +27,7 @@ pub struct Piece {
     pub pos: Option<Pos>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Phase {
     Placement,
@@ -35,7 +35,7 @@ pub enum Phase {
     Finished { winner: u8, reason: String },
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
     pub pieces: Vec<Piece>,
     pub turn: u8,

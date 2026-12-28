@@ -1,5 +1,5 @@
 use quiltfall::{
-    analysis::{estimate, evaluate, search},
+    analysis::{estimate, evaluate, evaluate_with_previous, search},
     game::{Action, GameState, Kind, Phase, Pos},
 };
 
@@ -324,4 +324,84 @@ fn a_lost_position_is_not_a_new_blunder() {
     assert_eq!(defense.forced_in, Some(14));
     assert_eq!(defense.loss, 0.);
     assert_eq!(defense.grade, "Forced loss");
+}
+
+fn played_line(moves: &str) -> GameState {
+    moves.split_whitespace().fold(GameState::new(0), |s, a| {
+        s.apply(s.actor(), notation(a)).unwrap().state
+    })
+}
+
+#[test]
+fn preserve_a_proven_reply_only_for_the_exact_position() {
+    let (line, _) = include_str!("fixtures/kitten-reply.game")
+        .split_once("kF4 cB2")
+        .unwrap();
+    let before = played_line(line);
+    let prior = evaluate(&before, notation("kF4")).unwrap();
+    assert_eq!(prior.forcing_reply, Some(notation("kD3")));
+    let state = before.apply(0, notation("kF4")).unwrap().state;
+    let evidence = prior.continuation.as_ref();
+    let review = evaluate_with_previous(&state, notation("cB2"), evidence).unwrap();
+    assert_eq!(review.suggested, notation("kD3"));
+    assert_eq!((review.forced, review.forced_in), (Some(1), Some(9)));
+    assert_eq!(review.grade, "Blunder");
+    // A change in the reserve invalidates evidence even on the same quilt.
+    let mut changed = state;
+    let kitten = changed
+        .pieces
+        .iter_mut()
+        .find(|p| p.owner == 0 && p.kind == Kind::Kitten && p.pos.is_none())
+        .unwrap();
+    kitten.kind = Kind::Cat;
+    let standalone = evaluate(&changed, notation("cB2")).unwrap();
+    let with_stale = evaluate_with_previous(&changed, notation("cB2"), evidence).unwrap();
+    assert_eq!(
+        serde_json::to_value(standalone).unwrap(),
+        serde_json::to_value(with_stale).unwrap()
+    );
+}
+
+#[test]
+fn every_reply_to_a_proven_win_is_a_forced_loss() {
+    let before = played_line(
+        "kD4 kC4 kC3 kD3 kD4 kC2 kD3 kE4 kD3 kB3 kE5 kD5
+         kD4 kE2 kC5 kD4 kD3 kE2 kD3 kC6 kD5 kC3 kE2 kE6
+         kF5 kB5 kB4 kC4 kD4 kB3 kC5 kD4 kC3 kC5 kC4 kD2
+         kB4 kE1 kB5 kA3 cA2 kC5 cD4 kC2 kC3 kE3 kD2 kC3
+         cE5 kF6",
+    );
+    let prior = evaluate(&before, notation("kB4")).unwrap();
+    assert_eq!(prior.played_forced, Some(0));
+    let state = before.apply(0, notation("kB4")).unwrap().state;
+    let review =
+        evaluate_with_previous(&state, notation("kC3"), prior.continuation.as_ref()).unwrap();
+    assert_eq!(review.forced, Some(0));
+    assert_eq!((review.grade, review.loss), ("Forced loss", 0.));
+    assert!(review.forced_in.unwrap() <= 8);
+}
+
+#[test]
+fn proof_can_pass_to_an_opponents_graduation_without_spending_a_turn() {
+    let before = played_line(
+        "kD3 kC4 kC3 kD3 kD4 kC4 kC3 kD4 kC2 kE5 kD4 kD3
+         kD2 kD3 kC3 kD4 kE3 kE2 kE3 kD4 kD2 kE5 kD4 cE3
+         kA3 cC4 kE5 cB5 kC1 kC2 kC3 cD4 cC4 cC3 cD2 kE5
+         kD4 cC3 cB5 cB2 cD3 cC3 cD3 cA5 kE5 cE4 cC3 kD5
+         cB4 cD1 cE2 cC3 kC4 cB3 cD4 cB4 cE5 cC2 cB2 cA5
+         cD3 cE1 cD2",
+    );
+    let prior = evaluate(&before, notation("cD3")).unwrap();
+    let state = before.apply(1, notation("cD3")).unwrap().state;
+    assert_eq!(state.actor(), 0);
+    assert_eq!(state.choices().len(), 2);
+    let played = Action::Graduate {
+        pieces: vec![2, 1, 0],
+    };
+    let review = evaluate_with_previous(&state, played, prior.continuation.as_ref()).unwrap();
+    assert_eq!(
+        (review.played_forced, review.played_forced_in),
+        (Some(0), Some(11))
+    );
+    assert_eq!((review.grade, review.loss), ("Best", 0.));
 }

@@ -302,8 +302,86 @@ fn order(candidates: &mut [Candidate], actor: u8) {
     });
 }
 
+fn same_choice(a: &Action, b: &Action) -> bool {
+    match (a, b) {
+        (Action::Graduate { pieces: a }, Action::Graduate { pieces: b }) => {
+            let (mut a, mut b) = (a.clone(), b.clone());
+            a.sort_unstable();
+            b.sort_unstable();
+            a == b
+        }
+        _ => a == b,
+    }
+}
+
+/// A proof already obtained when exploring the preceding decision. Fresh
+/// search spends its budget in a different order and can miss the same line.
+#[derive(Clone)]
+pub struct Continuation {
+    at: GameState,
+    winner: u8,
+    remaining: u8,
+    choice: Option<Action>,
+}
+
+impl Continuation {
+    fn after(s: &GameState, played: &Candidate) -> Option<Self> {
+        let winner = played.forced?;
+        let at = &played.result.state;
+        if matches!(at.phase, Phase::Finished { .. }) {
+            return None;
+        }
+        let cost = u8::from(matches!(s.phase, Phase::Placement));
+        Some(Self {
+            at: at.clone(),
+            winner,
+            remaining: played.plies?.checked_sub(cost)?,
+            choice: played.reply.clone(),
+        })
+    }
+
+    // Reconstruct the same evidence on a cold request for a later move.
+    pub(crate) fn find(s: &GameState, played: &Action) -> Option<Self> {
+        let moves = search(s, 10000);
+        Self::after(s, moves.iter().find(|c| same_choice(&c.action, played))?)
+    }
+
+    fn apply(&self, s: &GameState, moves: &mut [Candidate]) {
+        if self.at != *s {
+            return;
+        }
+        for candidate in &mut *moves {
+            // A defender loses on every branch. For the winning side only
+            // the specific action witnessed by the proof gets that credit.
+            if self.winner == s.actor()
+                && !self
+                    .choice
+                    .as_ref()
+                    .is_some_and(|a| same_choice(a, &candidate.action))
+            {
+                continue;
+            }
+            if let Some(w) = candidate.forced {
+                debug_assert_eq!(w, self.winner);
+                if w != self.winner || candidate.plies.is_some_and(|n| n <= self.remaining) {
+                    continue;
+                }
+                // The earlier proof supplies a tighter bound for this branch,
+                // but the new search's reply may require the longer line.
+                candidate.reply = None;
+            }
+            candidate.forced = Some(self.winner);
+            candidate.plies = Some(self.remaining);
+            candidate.value = f64::from(1 - self.winner);
+        }
+        order(moves, s.actor());
+    }
+}
+
 #[derive(Clone, serde::Serialize)]
 pub struct Evaluation {
+    #[serde(skip)]
+    pub continuation: Option<Continuation>,
     pub score: f64,
     pub forced: Option<u8>,
     pub played_score: f64,
@@ -335,18 +413,23 @@ fn calibrated(p: f64) -> f64 {
     }
 }
 
-pub fn evaluate(s: &GameState, mut action: Action) -> Option<Evaluation> {
-    if let Action::Graduate { pieces } = &mut action {
-        pieces.sort_unstable();
-    }
+pub fn evaluate(s: &GameState, action: Action) -> Option<Evaluation> {
+    evaluate_with_previous(s, action, None)
+}
+
+pub fn evaluate_with_previous(
+    s: &GameState,
+    action: Action,
+    previous: Option<&Continuation>,
+) -> Option<Evaluation> {
     let mut moves = search(s, 10000);
-    let matches = |c: &Candidate| {
-        let mut a = c.action.clone();
-        if let Action::Graduate { pieces } = &mut a {
-            pieces.sort_unstable();
-        }
-        a == action
-    };
+    let matches = |c: &Candidate| same_choice(&c.action, &action);
+    // Cache only the independent search evidence. Jumping to a later review
+    // before earlier decisions have loaded must give the very same result.
+    let continuation = Continuation::after(s, moves.iter().find(|c| matches(c))?);
+    if let Some(proof) = previous {
+        proof.apply(s, &mut moves);
+    }
     let mut played = moves.iter().position(matches)?;
     // Before marking a missed win, check the resulting position from the
     // next chooser's perspective. A fresh search can certify another winning
@@ -406,7 +489,7 @@ pub fn evaluate(s: &GameState, mut action: Action) -> Option<Evaluation> {
     let reply = moves[played]
         .reply
         .clone()
-        .filter(|_| played_forced == Some(1 - s.actor()));
+        .filter(|a| played_forced == Some(1 - s.actor()) && matches!(a, Action::Place { .. }));
     let immediate = played_forced_in == Some(u8::from(matches!(s.phase, Phase::Placement)) + 1);
     let (winning_reply, forcing_reply) = if immediate {
         (reply, None)
@@ -434,6 +517,7 @@ pub fn evaluate(s: &GameState, mut action: Action) -> Option<Evaluation> {
         responses(&best.result.state)
     };
     Some(Evaluation {
+        continuation,
         score: 20. * calibrated(best.value) - 10.,
         forced: best.forced,
         played_score,

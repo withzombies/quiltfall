@@ -206,6 +206,7 @@ struct Entry {
 struct Solver {
     remaining: usize,
     last: [u8; PROOF_DEPTH as usize + 1],
+    graduation: Option<Action>,
     table: Vec<Entry>,
     selective: bool,
     extend: bool,
@@ -357,8 +358,13 @@ impl Solver {
                 let attack = s.actor() == target;
                 for a in s.choices() {
                     self.spend()?;
-                    let next = s.apply(s.actor(), a).unwrap();
+                    let next = s.apply(s.actor(), a.clone()).unwrap();
                     if self.forces(&next.state, target, left)? == attack {
+                        // On the way back out, the outermost winning selection
+                        // replaces any later selections from the same turn.
+                        if attack {
+                            self.graduation = Some(a);
+                        }
                         return Some(attack);
                     }
                 }
@@ -463,7 +469,9 @@ fn check(solver: &mut Solver, c: &mut Candidate, winner: u8, depth: u8, count: u
         c.forced = Some(winner);
         c.plies = Some(count + depth);
         c.value = f64::from(1 - winner);
-        if depth > 0 && p.turn == winner && matches!(p.phase, Phase::Placement) {
+        if p.actor() == winner && matches!(p.phase, Phase::Graduation { .. }) {
+            c.reply = solver.graduation.take();
+        } else if depth > 0 && p.turn == winner && matches!(p.phase, Phase::Placement) {
             c.reply = super::tactics::winning_move(p)
                 .or_else(|| (depth > 1).then(|| decode(solver.last[usize::from(depth)])));
         }

@@ -21,13 +21,15 @@ Every placement and manual graduation starts with the board **before** that deci
 
 The first pass tries up to six more placements after each candidate. Further passes explore forcing attacks and quiet interior cat placements up to eleven more moves ahead. If at least 90% of the choices already lose, the engine can extend the check to 15 placements including the candidate. This catches both a counterattack and cases where a position was already lost. Before reporting a missed win it also checks the played continuation from the next decision. This can extend a proof by one placement. A graduation choice consumes no placements.
 
+The review also uses the proof from the preceding decision if the entire position matches, including piece identities, reserves, move count, turn and graduation choices. It carries over the verified winning reply, or a forced loss for every defense. A fresh search can find a shorter win. To keep the result independent of the order of review, only evidence from the previous independent search is reused. Jumping to a later move can require rechecking its predecessor.
+
 The search has separate work limits by depth. The deeper passes can omit attacking choices. They always include every legal defense in any successful proof. A limit produces an unresolved position. A win in at most 11 placements can have a shorter solution. The engine can miss a different winning move or a longer forced loss.
 
 Unresolved candidates share a target of 10,000 Monte Carlo tree search visits, rounded up to give each initial choice the same budget. UCT selects replies for the player making the decision. The first unseen node or a depth of 16 decisions ends a visit. Leaf evaluation resolves pending graduations before using the self-play model. After every reply has been visited, the estimate weights the strongest reply’s initial evaluation at 65% and the simulated average at 35%. With incomplete reply coverage it uses the average. A fixed seed makes the result repeatable. The server serializes CPU work off the async executor and caches 512 results until restart.
 
 The graph starts at the best estimate for the opening, followed by the score of each choice actually played. It uses **20 × Peach’s estimated win fraction − 10**. Zero is even, positive favors Peach and negative favors Sage. Five percentage points equal one graph point. Proven outcomes have separate labels. A fresh search can change the estimate at the next decision. The move card compares the played and recommended choices from the same board.
 
-Rank is one plus the number of clearly stronger choices. A difference of at most one percentage point earns equal credit when the proof status is the same. The grade cutoffs in percentage points lost are 1, 3, 6, 12 and 20 for Best, Excellent, Good, Inaccuracy and Mistake. A larger loss, missing a proven win or allowing a proven defeat when another option has no known defeat gives a Blunder. If all moves lose, the grade is Forced loss. All guaranteed wins earn full credit. Proof length breaks ties for the suggested move. Accuracy is 100 minus the average points lost across that player’s decisions.
+Rank is one plus the number of clearly stronger choices. A difference of at most one percentage point earns equal credit when the proof status is the same. The grade cutoffs in percentage points lost are 1, 3, 6, 12 and 20 for Best, Excellent, Good, Inaccuracy and Mistake. A larger loss, missing a proven win or allowing a proven defeat when another option has no known defeat gives a Blunder. Refuted choices tie for last place. If all moves lose, the grade is Forced loss. All guaranteed wins earn full credit. Proof length breaks ties for the suggested move. Accuracy is 100 minus the average points lost across that player’s decisions.
 
 ### How reliable are the estimates?
 
@@ -122,6 +124,14 @@ For separation, the opponent owned exactly four adults, all on the quilt. Both c
 The personalities follow distinct objectives with shared information, an approach inspired by [research on procedural personas](https://www.um.edu.mt/library/oar/bitstream/123456789/30983/1/Personas_versus_clones_for_player_decision_modelling_2014.pdf). They all take immediate wins, avoid an immediate winning reply when possible, and use a shared learned tie-breaker. Some are deliberately extreme. See the viewer for definitions.
 
 [Player discussions of reserve management](https://www.reddit.com/r/boardgames/comments/12qmvch) inspired Reserve. [Preventive chess play](https://www.chess.com/article/view/prophylactic-play-1) and [playing for initiative](https://www.chess.com/article/view/initiative) suggested limiting enemy pairs and setting threats that require a response. [Switching strategic roles](https://magic.wizards.com/en/news/feature/role-assignment-2015-01-05) inspired Adaptive. All numerical results here come from Quiltfall simulations.
+
+### Verifying the review
+
+Across 2,506 decisions in the 50-game library, including 45 manual choices, reversing the two players preserved the top move and all 98,083 candidate scores after reversing perspective. We replayed every one of the base search’s 21,391 forced results with the full game rules, allowing every legal choice by the defending player. The check verified all winning sides and placement limits. In 168 cases it found a shorter strategy. The bounds shown in the review are upper limits.
+
+We also compared top moves with the earlier three-placement search. Across games 2–50 the deeper search chose a verified win on 45 occasions when the earlier pick had no such proof. On 43 occasions the earlier pick allowed a verified loss and the new pick had no known refutation. An alternative with no proof can still be winning or losing. The engine’s paired matches above measure actual results.
+
+### The original tournament
 
 The original 12-style tournament included 264,000 games. Prevention won 32,775 of 43,606 completed games and beat every other style head-to-head. It discourages pairs before the opponent can form a threat. Strict Defense focuses on blocking upgrades. Center gives the central four squares absolute priority after immediate tactics. Center+ gives them a small bonus. In their direct matchup Center+ won 3,919 of 3,993 finishes. The Fork agent counts distinct future targets without proving they survive a reply.
 

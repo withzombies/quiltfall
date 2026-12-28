@@ -456,6 +456,15 @@ function replyTable(row) {
     <tbody>${types.map(([key, label]) => `<tr><th scope="row">${label}</th>${cell(played, key)}${compare ? cell(best, key) : ""}</tr>`).join("")}</tbody></table>`;
 }
 
+function reviewRank(row) {
+  const a = row.analysis;
+  if (a.grade === "Forced loss") return `All ${a.alternatives} choices lose`;
+  // All refuted moves share last place, even if one delays defeat for longer.
+  if (a.played_forced === 1 - row.actor && a.rank < a.alternatives)
+    return `Tied last · ${a.alternatives - a.rank + 1} of ${a.alternatives} lose`;
+  return `Rank ${a.rank} of ${a.alternatives}`;
+}
+
 function reviewPanel(session) {
   const { rows, position: i } = session;
   const row = rows[i],
@@ -509,7 +518,7 @@ function reviewPanel(session) {
   <button id="review-next" class="text-button" ${i === rows.length - 1 ? "disabled" : ""}>Next →</button></div>
   <div class="review-details">${
     a
-      ? `<div class="review-verdict"><strong>${a.grade}</strong><span>${a.grade === "Forced loss" ? `All ${a.alternatives} choices lose` : `Rank ${a.rank} of ${a.alternatives}`}</span></div>
+      ? `<div class="review-verdict"><strong>${a.grade}</strong><span>${reviewRank(row)}</span></div>
   <div class="review-score">Advantage · ${before === after ? after : `${before} → ${after}`}</div>
   <p>${reviewReason(row)}</p>${winningOptions(row)}${reserveNote(row)}${cornerNote(row)}
   <div>Best found · <b>${escape(actionName(a.suggested, row.before))}</b> · ${a.loss.toFixed(1)} pp lost</div>`

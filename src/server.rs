@@ -1,4 +1,4 @@
-use crate::analysis::{Evaluation, evaluate};
+use crate::analysis::{Continuation, Evaluation, evaluate_with_previous};
 use crate::game::{Action, Effect, GameState, Phase};
 use axum::{
     Json, Router,
@@ -731,20 +731,36 @@ async fn review(
         return Ok(Json(result.clone()));
     }
     let missing = || ApiError::new(StatusCode::NOT_FOUND, "No playable decision here.");
-    let row = sqlx::query_scalar::<_, String>(
-        "SELECT decision FROM game_history WHERE game_id=? AND revision=?",
+    // A cached review with no proof still saves us a second search. For a
+    // direct jump, read just the previous decision along with this one.
+    let prior = revision.saturating_sub(1);
+    let cached = cache
+        .iter()
+        .find(|((game, rev), _)| game == &key.0 && *rev == prior)
+        .map(|(_, result)| result.continuation.clone());
+    let first = if cached.is_some() { revision } else { prior };
+    let mut rows = sqlx::query_scalar::<_, String>(
+        "SELECT decision FROM game_history
+         WHERE game_id=? AND revision BETWEEN ? AND ? ORDER BY revision",
     )
     .bind(&key.0)
+    .bind(first)
     .bind(revision)
-    .fetch_optional(&app.pool)
-    .await?
-    .ok_or_else(missing)?;
-    let record: Decision = serde_json::from_str(&row)?;
-    if matches!(record.action, Action::Resign) {
+    .fetch_all(&app.pool)
+    .await?;
+    let record: Decision = serde_json::from_str(&rows.pop().ok_or_else(missing)?)?;
+    if record.revision != revision || matches!(record.action, Action::Resign) {
         return Err(missing());
     }
+    let previous = rows
+        .pop()
+        .map(|s| serde_json::from_str::<Decision>(&s))
+        .transpose()?;
     tokio::task::spawn_blocking(move || {
-        let result = evaluate(&record.before, record.action).ok_or_else(missing)?;
+        let proof = cached
+            .unwrap_or_else(|| previous.and_then(|p| Continuation::find(&p.before, &p.action)));
+        let result = evaluate_with_previous(&record.before, record.action, proof.as_ref())
+            .ok_or_else(missing)?;
         if cache.len() >= 512 {
             cache.pop_front();
         }
