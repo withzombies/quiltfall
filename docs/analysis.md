@@ -1,21 +1,25 @@
 # Quiltfall analysis and self-play study
 
-[Open Move Studio](https://quiltfall-studio.flaredolm5.chatgpt.site/) to replay 52 games, try other moves and follow the replies. [Explore the matrix online](https://quiltfall-studio.flaredolm5.chatgpt.site/matchups.html), save the [standalone viewer](matchups.html) or download the [win rates](matchups.csv).
+[Open Move Studio](https://quiltfall-studio.flaredolm5.chatgpt.site/) to replay 54 games, try other moves and follow the replies. [Explore the matrix online](https://quiltfall-studio.flaredolm5.chatgpt.site/matchups.html), save the [standalone viewer](matchups.html) or download the [win rates](matchups.csv).
 The viewer is a self-contained file. Select a cell for the actual results from each seat. The diagonal shows the first player's win rate in a mirror match.
 
 ![The row player’s win percentage against each opponent](matchups.png)
 
-**The new engine won from both seats against every personality.** In 2,400 games it won 2,340, lost 28 and left 32 unfinished. Adaptive had the closest record among completed games, winning 6 of 197 against the engine. Defensive had the most cutoffs, 9 of 200. These opponents use fixed priorities and much less search. The previous engine won 2,342 on the same openings.
+**The engine had a winning record from either seat against every personality.** In 2,400 games it won 2,337, lost 31 and left 32 unfinished. Adaptive had the closest record among completed games, winning 7 of 197 against the engine. Defensive had the most cutoffs, 9 of 200. These opponents use fixed priorities and much less search. The previous engine won 2,340 on the same openings. This test gives little evidence of a change in overall strength.
 
-**How much did deeper search help?** In [600 paired games](engine-comparison.csv), the new search won 414 of 582 finishes (71.1%). It won 236 of 293 moving first and 178 of 289 moving second. The two versions used the same 16-input model and target of 10,000 visits per decision. The earlier prototype checked at most three placements beyond a candidate. Each of 300 fresh six-placement openings was played from both seats. The median finish was 51 placements, 140 lasted more than 60 and the longest took 93. Another 18 reached the 200-placement limit.
+**How much did deeper search help?** In [600 paired games](engine-comparison.csv), the new search won 412 of 581 finishes (70.9%). It won 235 of 293 moving first and 177 of 288 moving second. The two versions used the same 16-input model and target of 10,000 visits per decision. The earlier prototype checked at most three placements beyond a candidate. Each of 300 fresh six-placement openings was played from both seats. The median finish was 51 placements, 140 lasted more than 60 and the longest took 93. Another 19 reached the 200-placement limit.
 
-**What if the engine plays itself?** In [1,000 engine mirror games](engine-mirror.csv), the first player won 630 of 979 finishes (64.4%). The second player won 349. Among finishes, the median was 51 placements, 231 (23.6%) went past 60, the 95th percentile was 73 and the longest was 100. The other 21 games repeated. Of these, 13 repeated every two placements and 8 every four. The engine is deterministic after the six random placements. A repeat includes the pieces, reserves, player to move and any pending graduation. These results measure this search on those openings. Perfect play from an empty quilt is still an open question.
+**What if the engine plays itself?** In [1,000 engine mirror games](engine-mirror.csv), the first player won 636 of 982 finishes (64.8%). The second player won 346. Among finishes the median was 51 placements, 220 (22.4%) went past 60, the 95th percentile was 71 and the longest was 100. Of the 18 games that looped, 12 repeated every two placements and six every four. The engine is deterministic after six random placements. We check for a repeat only when there is no active strategy. A repeat includes pieces, reserves, the player to move and any pending graduation. Perfect play from an empty quilt is still an open question.
 
-**What did learning the formations add?** In a [separate 600-game comparison](formation-comparison.csv) the updated engine won 297, the immediately previous one won 295 and eight games reached 200 placements. Each version used the same model, basic search and simulation budget. Only the updated engine did the extra work to check the learned attacks. Of 300 new openings, 295 split the wins, four hit the limit in both games and one gave the updated engine both wins. This is too close to establish an overall playing strength gain.
+**Does remembering a winning reply matter?** We played the [same 1,000 openings](strategy-comparison.csv) with both sides starting a new search every turn. Keeping a proven strategy changed the winner in 13 games and resolved two loops. Another 70 games had the same outcome but a different length. The two players share evidence in these self-play games. In tests against the personalities, the personalities choose their own replies.
 
-In that one pair, opening 60, the engines agreed for 43 moves. In [game 51](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=51&decision=44), the previous engine chose cat B2 for Sage and lost on move 61. With the seats reversed in [game 52](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=52&decision=44), the new engine found cat C2. It pushes C3 to C4, creating a diagonal with D5 that can extend to B3 or E6. Only D3, D4 and E4 stop the immediate win. Sage still wins by move 54 against all 30 replies. A separate replay through the game rules verified 1,363 winning paths. The result with B2 alone does not prove that B2 loses against perfect play.
+In opening 57 the first 61 moves were identical. In [game 53](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=53&decision=62) the new search overlooked a win for Sage, chose cat C4 and lost on move 75. In [game 54](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=54&decision=62) Sage kept the cat D3 reply discovered while evaluating Peach’s B4. We verified all 54 legal defenses and 26,956 winning paths after D3. Sage can force a win by move 74. This verifies D3 even though the actual game illustrates only one of those paths.
 
-The matrix combines the personality league with a separate validation of the production engine. It includes 4,000 games per distinct personality pairing and 10,000 per personality mirror. Engine pairings use 200 games each and 1,000 for the engine mirror. Each non-mirror opening is played twice, swapping players. All start with six random placements. Cutoffs are 300 placements for personalities and 200 when the engine plays.
+**What did checking formations and tactics add?** In a [separate 600-game comparison](formation-comparison.csv) the engine won 299 games with the extra checks and 293 without them. Eight games reached 200 placements. Both versions used the same model, basic search and simulation budget. Of 300 new openings, 293 split the wins, four hit the limit in both games and three gave the updated engine both wins. Three decisive pairs give little evidence of an overall strength gain.
+
+In opening 60, the engines agreed for 43 moves. In [game 51](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=51&decision=44), the previous engine chose cat B2 for Sage and lost on move 61. With the seats reversed in [game 52](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=52&decision=44), the new engine found cat C2. It pushes C3 to C4, creating a diagonal with D5 that can extend to B3 or E6. Only D3, D4 and E4 stop the immediate win. Sage still wins by move 54 against all 30 replies. A separate replay through the game rules verified 1,363 winning paths. The result with B2 alone does not prove that B2 loses against perfect play.
+
+The matrix combines the personality league with a separate validation of the engine with strategy retention. It includes 4,000 games per distinct personality pairing and 10,000 per personality mirror. Engine pairings use 200 games each and 1,000 for the engine mirror. Each non-mirror opening is played twice, swapping players. All start with six random placements. Cutoffs are 300 placements for personalities and 200 when the engine plays. The two 600-game comparisons isolate the searches by restarting both versions on each decision.
 
 ## What does the review measure?
 
@@ -25,13 +29,17 @@ Every placement and manual graduation starts with the board **before** that deci
 
 The first pass tries up to six more placements after each candidate. Further passes explore forcing attacks and quiet interior cat placements up to eleven more moves ahead. If at least 90% of the choices already lose, the engine can extend the check to 15 placements including the candidate. This catches both a counterattack and cases where a position was already lost. A graduation choice consumes no placements.
 
-One more pass uses attacks learned from **40 self-play games and nine deeper variations**. The training process groups successful attacks by the positions of the attacking player's adult cats, counting rotations and reflections together. It produced 17,386 candidate moves for 7,395 formations. A match can suggest an attack even if the other pieces, reserves or player colors differ. The solver checks occupancy, the piece in reserve, all displacements and every defensive choice on the actual board. A suggestion alone has no effect on the score.
+The next pass uses attacks learned from **40 self-play games and nine deeper variations**. The training process groups successful attacks by the positions of the attacking player's adult cats, counting rotations and reflections together. It produced 17,386 candidate moves for 7,395 formations. A match can suggest an attack even if the other pieces, reserves or player colors differ. The solver checks occupancy, the piece in reserve, all displacements and every defensive choice on the actual board. A suggestion alone has no effect on the score.
 
 For unresolved choices, this pass budgets up to 1.5 million placements and graduation options per side across the whole decision. It looks for short finishes first and tries learned attacks up to 15 additional placements ahead. Including the original placement, that can show a win within 15 or a loss within 16. Before reporting a missed win the review also checks the played continuation from the next decision. This can extend a proof by one placement.
 
-The review also uses the proof from the preceding decision if the entire position matches, including piece identities, reserves, move count, turn and graduation choices. It carries over the verified winning reply, or a forced loss for every defense. A fresh search can find a shorter win. To keep the result independent of the order of review, only evidence from the previous independent search is reused. Jumping to a later move can require rechecking its predecessor.
+A final tactical check tries the leading estimates first. It can revisit all 36 squares, including quiet moves on the edge. The engine checks for a win within nine placements when the player has at least four adults in play and one in reserve. When at least 90% of the choices lose, it also checks whether the opponent can win in nine more placements after any remaining defense. Each direction has its own limit of 3.2 million placements and manual choices.
 
-The search has separate work limits by depth. The deeper passes can omit attacking choices. They always include every legal defense in any successful proof. A limit produces an unresolved position. A win in at most 11 placements can have a shorter solution. The engine can miss a different winning move or a longer forced loss.
+**Keeping a winning line.** A search started on a later turn can run out of time before finding the same winning reply. The reviewer keeps the most recent independent proof for the actual move. Every defense is covered. The winner needs to play a verified continuation. If the winner plays a different move, the engine can spend up to six million further placements and manual choices checking whether that move also wins in time.
+
+The proof is tied to the exact position, including reserves, piece identities, move count, turn and pending choices. The reviewer can repeat the original search to recover the correct reply to a particular defense. On a direct jump it looks back to the latest proof within the search horizon, then checks the intervening decisions. A manual choice consumes no placements. The server never runs the unrestricted offline solver.
+
+The search has separate work limits by depth. The deeper passes can omit attacking choices. They always include every legal defense in any successful proof. A limit produces an unresolved position. A win in at most 11 placements can have a shorter solution. The engine can miss a different winning move or a longer forced loss. When you try an unresolved alternative to a known win in Move Studio, the browser can run the same bounded check on your move. A successful check awards full credit. An unsuccessful check leaves the estimate in place.
 
 Unresolved candidates share a target of 10,000 Monte Carlo tree search visits, rounded up to give each initial choice the same budget. UCT selects replies for the player making the decision. The first unseen node or a depth of 16 decisions ends a visit. Leaf evaluation resolves pending graduations before using the self-play model. After every reply has been visited, the estimate weights the strongest reply’s initial evaluation at 65% and the simulated average at 35%. With incomplete reply coverage it uses the average. A fixed seed makes the result repeatable. The server serializes CPU work off the async executor and caches 512 results until restart.
 
@@ -41,15 +49,15 @@ Rank is one plus the number of clearly stronger choices. A difference of at most
 
 ### How reliable are the estimates?
 
-We played 60,000 additional games with the 12 personalities, half mirror games and half rotating through different opponents. Of 59,247 finishes, we sampled one played placement per game after the six random opening moves. We excluded decisions already resolved by the proof search, leaving 43,975 estimates. The training, validation and test groups contained 26,385, 8,757 and 8,833 estimates. For each pair of game indices, all 12 starting styles stay in the same group.
+We played 60,000 additional games with the 12 personalities, half mirror games and half rotating through different opponents. Of 59,247 finishes, we sampled one played placement per game after the six random opening moves. We excluded decisions already resolved by the proof search, leaving 43,845 estimates. The training, validation and test groups contained 26,306, 8,730 and 8,809 estimates. For each pair of game indices, all 12 starting styles stay in the same group.
 
-Fitting a single multiplier to the log odds gave 1.14, keeping even positions at 50% and preserving the order of moves. We kept it after the validation Brier score fell from 0.18815 to 0.18767. The Brier score averages squared prediction errors, so lower is better.
+Fitting a single multiplier to the log odds gave 1.14, keeping even positions at 50% and preserving the order of moves. We kept it after the validation Brier score fell from 0.18819 to 0.18770. The Brier score averages squared prediction errors, so lower is better.
 
 | Held-out games | Decisions | Raw | Calibrated |
 |---|---:|---:|---:|
-| All | 8,833 | 0.19022 | 0.18997 |
-| Different styles | 4,382 | 0.17479 | 0.17387 |
-| Same style | 4,451 | 0.20540 | 0.20582 |
+| All | 8,809 | 0.19060 | 0.19036 |
+| Different styles | 4,368 | 0.17532 | 0.17440 |
+| Same style | 4,441 | 0.20563 | 0.20605 |
 
 The overall improvement was small. The estimate got slightly worse in mirrors. In the 70–80% range the average estimate for Peach was 75.0% and Peach won 73.7% of 1,010 games. Estimates describe the simulated population. They cannot predict a particular human’s moves or establish a forced result.
 
@@ -80,6 +88,8 @@ At move 51 both the game and Move Studio find losing replies to 23 of the 25 kit
 
 **F4 itself remains an estimate.** Sage has 27 replies after F4. The regular engine refutes 24 of them, including C4. Cat C3 is the leading defense. The proof for D4 assumes Sage actually chose C4. After F4 and C3 a separate full-width search ruled out a forced win for either side in the next 16 placements. A longer win could still exist.
 
+**Why a fresh search missed a win.** In the [kitten C6 example](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=1&decision=51&line=kC6,cE6,kF6,cC3,cD3,g4,cE2&pick=cD4), Peach’s cat D4 on move 57 wins by move 67 against all 48 defenses. After Sage’s kitten C3, the earlier search favored E5 and ranked F1 third. [Cat F1 and cat D2](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=1&decision=51&line=kC6,cE6,kF6,cC3,cD3,g4,cE2,cD4,kC3&pick=cF1) both force a win within nine placements. After E5 neither player can force a result within the next 14 placements. The updated replay follows F1 and ends at 67. This proof starts at move 57. It does not establish the value of C6 at 51.
+
 ### What do the simulations measure?
 
 [Compare six positions](https://quiltfall-studio.flaredolm5.chatgpt.site/compare/index.html?move=51&study=kF4&demo=Engine) or download the [simulation counts](replay-simulations.csv). Each initial choice has 18,432 continuations across all 12 × 12 playing styles with 128 matched tie-breaking seeds. Many trials repeat. Twenty-one choices plus two variants that prioritize keeping opposing adults on the quilt give 423,936 trials. Each ends at a win or after eight more placements. The example bots can miss a forced win.
@@ -88,9 +98,11 @@ At move 51 both the game and Move Studio find losing replies to 23 of the 25 kit
 |---|---:|---:|---:|---:|---|
 | [Kitten E3](https://quiltfall-studio.flaredolm5.chatgpt.site/compare/index.html?move=51&study=kE3&demo=Engine) | 50.0% | 50.0% | 33.3% | 5,934 / 17,955 (33.0%) | Sage won at 54 |
 | [Kitten F4](https://quiltfall-studio.flaredolm5.chatgpt.site/compare/index.html?move=51&study=kF4&demo=Engine) | 0.0% | 0.5% | 0.0% | 8,910 / 17,768 (50.1%) | Peach won at 69 |
-| [Kitten C6](https://quiltfall-studio.flaredolm5.chatgpt.site/compare/index.html?move=51&study=kC6&demo=Engine) | 50.0% | 90.6% | 13.2% | 5,972 / 17,602 (33.9%) | Peach won at 79 |
+| [Kitten C6](https://quiltfall-studio.flaredolm5.chatgpt.site/compare/index.html?move=51&study=kC6&demo=Engine) | 50.0% | 90.6% | 13.2% | 5,972 / 17,602 (33.9%) | Peach won at 67 |
 
 The [longer test](reserve-continuations.csv) starts at the same position with the same styles and seeds. The personality bots take the first legal manual choice. At 200 placements 477 E3 trials, 664 F4 trials and 830 C6 trials were unfinished. The shorter tests use the simulator’s graduation order. These results show how often the different styles converted an opportunity. A win for Peach after E3 means Sage missed a forced win.
+
+**Does F4 work against different opponents?** Holding Sage’s style fixed and pooling all 12 Peach styles, F4 beat C6 on finished-game win rate in eight of 12 groups. F4’s lowest rate was 37.5% against Graduate. C6 and E3 each had at least one group with no Peach wins. The average can hide a specific weakness. [Against Prevention](https://quiltfall-studio.flaredolm5.chatgpt.site/compare/index.html?move=51&study=kF4&demo=Engine&against=Prevention), C6 scored 57.6% and F4 scored 40.4%. These rates give F4 the best worst-case result among these three moves against this group of bots. They do not settle best play.
 
 The last column is one deterministic line per move. After F4 the engine tried C3 for Sage, Peach replied D3 and eventually won on A2–B3–C4. The file also includes the engine playing each of the 12 styles from both seats. These 9,216 additional trials and the three engine mirrors bring the longer test to 64,515 continuations. Many seeds produce identical lines. The CSV counts distinct lines within each matchup. The win rates are separate from the engine’s calibrated position estimates.
 
@@ -143,11 +155,15 @@ The personalities follow distinct objectives with shared information, an approac
 
 ### Verifying the review
 
-Across 2,506 decisions in the original 50 games, including 45 manual choices, reversing the two players preserved the top move and all 98,083 candidate scores after reversing perspective. We replayed the 21,391 original forced results and all 568 added by the new pass with the full game rules, allowing every legal defense. These checks confirmed each winner within the stated placement limit. A shorter strategy sometimes exists. The bounds shown in the review are upper limits.
+On all 54 games, reversing the two players preserved the top move and the value of every one of the 109,115 candidates after reversing perspective, within rounding error. Native and browser searches gave identical scores. We checked all 2,770 decisions, including 45 manual choices, through the server and in Move Studio. The two interfaces agreed on grades, suggested moves and forced results.
 
-We held out games 5, 10, 15 and every fifth game through 50 from formation training. In those ten games the search found 39 more forced outcomes across 12 of 490 decisions and 18,155 candidates, without changing the top recommendation. Across all 50 games the additional 568 outcomes affected 155 decisions, including 25 where the engine now proves a win for the side to move. It changed ten first choices. The replay library and the nine extended examples overlap, so the ten held-out games give a better indication of what transfers to other positions. The two games from the paired test were added after these checks.
+Across the original 50 games we replayed 21,391 original forced results and all 627 added by the two additional passes with the full game rules, allowing every legal defense. These checks confirmed each winner within the stated placement limit. A shorter strategy sometimes exists. The bounds shown in the review are upper limits.
 
-We also compared top moves with the earlier three-placement search. Across games 2–50 the deeper search chose a verified win on 48 occasions when the earlier pick had no such proof. On 44 occasions the earlier pick allowed a verified loss and the new pick had no known refutation. An alternative with no proof can still be winning or losing. The engine’s paired matches above measure actual results.
+A fresh search missed a previously proved continuation at least once in 172 of the 1,000 mirror openings. We tested these lines from the preceding decision to the end, comparing offline play to the server’s analysis routine. Across 2,178 decisions the review retained the winner and awarded full credit for following the strategy. The offline player can use an exhaustive search to recover a lost reply. The server replays its bounded proof search.
+
+We held out games 5, 10, 15 and every fifth game through 50 from formation training. In those ten games the search found 49 more forced outcomes across 20 of 490 decisions and 18,155 candidates. It changed one top recommendation. Across all 50 games the additional 627 outcomes affected 178 decisions, including 25 where the engine now proves a win for the side to move. It changed 13 first choices. The replay library and the nine extended examples overlap, so the ten held-out games give a better indication of what transfers to other positions. Games 51–54 were added after these checks.
+
+We also compared top moves with the earlier three-placement search. Across games 2–50 the deeper search chose a verified win on 48 occasions when the earlier pick had no such proof. On 45 occasions the earlier pick allowed a verified loss and the new pick had no known refutation. An alternative with no proof can still be winning or losing. The engine’s paired matches above measure actual results.
 
 ### The original tournament
 
@@ -203,6 +219,8 @@ python3 scripts/rank.py target/styles-12.csv 2000
 "$sim" mirror 10000 >target/mirrors.log
 "$sim" review 100 >target/final-review.log
 "$sim" engine-mirror 1000 >target/engine-mirror.csv
+"$sim" engine-mirror 1000 reset >target/engine-reset.csv
+python3 scripts/strategies.py target/engine-reset.csv target/engine-mirror.csv >docs/strategy-comparison.csv
 cargo run --locked --profile study --example paired -- 300 >target/formation-comparison.csv
 cmp docs/formation-comparison.csv target/formation-comparison.csv
 python3 scripts/matrix.py
@@ -232,10 +250,13 @@ cmp src/analysis/formations.bin target/formations.bin
 "$proof" 57 13 cE3 >target/58-E3.json
 "$proof" --check 50 3 kE3
 "$proof" --check 50 16 kF4 cC3
+"$proof" 50 11 kC6 cE6 kF6 cC3 cD3 g4 cE2 cD4 >target/57-D4.json
+"$proof" 50 9 kC6 cE6 kF6 cC3 cD3 g4 cE2 cD4 kC3 cD2 >target/59-D2.json
+"$proof" --check 50 14 kC6 cE6 kF6 cC3 cD3 g4 cE2 cD4 kC3 cE5
 ```
 
 The new weights are written to `target/layout/neural.json`. The game embeds `src/value-v2.json`. Rebuild after adopting new weights or a new probability multiplier. The proof tool reads the Prevention fixture, takes a count of recorded placements, a bound including the final supplied placement, then the alternative moves. It replays the strategy through the ordinary game rules, branching on all legal defenses. Its JSON maps positions to the winner, remaining placement bound and any required winning choice.
 
-The `--sample` run learns from the [40 recorded games](../examples/proof/games.txt) with the formation pass disabled. Keep the nine teacher files separate from the extra tests. The example for E3 on move 58 is an independent check. The [paired comparison](../examples/paired.rs) switches the learned pass on for just one player at a time and reports both games for every opening. Its opening index starts at zero.
+The `--sample` run learns from the [40 recorded games](../examples/proof/games.txt) with the formation pass disabled. Keep the nine teacher files separate from the extra tests. The example for E3 on move 58 is an independent check. The [paired comparison](../examples/paired.rs) switches the formation and final tactical passes on for one player at a time and reports both games for every opening. Its opening index starts at zero.
 
 Use `--check` to play the entire supplied line and check both players for a forced win within the given number of **further** placements, up to 16. Both sides returning false rules out a win in that time under best defense. It says nothing about a longer game. At the largest bounds even one board can take minutes or longer.

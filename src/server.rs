@@ -731,14 +731,18 @@ async fn review(
         return Ok(Json(result.clone()));
     }
     let missing = || ApiError::new(StatusCode::NOT_FOUND, "No playable decision here.");
-    // A cached review with no proof still saves us a second search. For a
-    // direct jump, read just the previous decision along with this one.
-    let prior = revision.saturating_sub(1);
+    // Sequential review only needs the new decision. On a direct jump no
+    // proof can start more than HORIZON placements back. Per placement there
+    // can be at most two groups of three per side and one retrieval.
+    let max_prior = 6 * (i64::from(Continuation::HORIZON) + 1);
+    let earliest = revision.saturating_sub(max_prior);
     let cached = cache
         .iter()
-        .find(|((game, rev), _)| game == &key.0 && *rev == prior)
-        .map(|(_, result)| result.continuation.clone());
-    let first = if cached.is_some() { revision } else { prior };
+        .filter(|((game, rev), _)| game == &key.0 && (earliest..revision).contains(rev))
+        .max_by_key(|((_, rev), _)| *rev);
+    let (first, mut proof) = cached
+        .map(|((_, rev), result)| (rev + 1, result.continuation.clone()))
+        .unwrap_or((earliest, None));
     let mut rows = sqlx::query_scalar::<_, String>(
         "SELECT decision FROM game_history
          WHERE game_id=? AND revision BETWEEN ? AND ? ORDER BY revision",
@@ -752,13 +756,29 @@ async fn review(
     if record.revision != revision || matches!(record.action, Action::Resign) {
         return Err(missing());
     }
-    let previous = rows
-        .pop()
-        .map(|s| serde_json::from_str::<Decision>(&s))
-        .transpose()?;
     tokio::task::spawn_blocking(move || {
-        let proof = cached
-            .unwrap_or_else(|| previous.and_then(|p| Continuation::find(&p.before, &p.action)));
+        // A new independent proof supersedes older evidence. Work backwards
+        // to the latest one, then follow only the choices actually played.
+        let mut steps = Vec::new();
+        let horizon = record
+            .before
+            .move_count
+            .saturating_sub(Continuation::HORIZON);
+        for row in rows.into_iter().rev() {
+            let step: Decision = serde_json::from_str(&row)?;
+            if step.before.move_count < horizon {
+                proof = None;
+                break;
+            }
+            if let Some(found) = Continuation::find(&step.before, &step.action) {
+                proof = Some(found);
+                break;
+            }
+            steps.push(step);
+        }
+        for step in steps.into_iter().rev() {
+            proof = proof.and_then(|p| p.advance(&step.before, &step.action));
+        }
         let result = evaluate_with_previous(&record.before, record.action, proof.as_ref())
             .ok_or_else(missing)?;
         if cache.len() >= 512 {

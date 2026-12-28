@@ -34,20 +34,20 @@ opening,new_engine_seat,new_engine_result,placements
 16,first,win,51
 16,second,win,50
 17,first,win,53
-17,second,win,54
+17,second,win,56
 18,first,win,43
-18,second,win,40
+18,second,win,42
 19,first,win,55
 19,second,win,46
 20,first,win,43
 20,second,loss,43
-21,first,win,69
+21,first,loss,62
 21,second,win,34
 22,first,win,29
 22,second,loss,91
 23,first,win,33
 23,second,loss,35
-24,first,loss,54
+24,first,loss,50
 24,second,win,38
 25,first,win,63
 25,second,win,60
@@ -55,7 +55,7 @@ opening,new_engine_seat,new_engine_result,placements
 26,second,loss,29
 27,first,win,37
 27,second,loss,61
-28,first,win,63
+28,first,win,59
 28,second,loss,79
 29,first,win,29
 29,second,win,58
@@ -152,7 +152,7 @@ opening,new_engine_seat,new_engine_result,placements
 75,first,win,61
 75,second,win,38
 76,first,win,29
-76,second,loss,63
+76,second,loss,51
 77,first,loss,58
 77,second,win,36
 78,first,loss,68
@@ -162,7 +162,7 @@ opening,new_engine_seat,new_engine_result,placements
 80,first,win,49
 80,second,win,54
 81,first,win,19
-81,second,loss,41
+81,second,cutoff,200
 82,first,win,45
 82,second,win,80
 83,first,loss,64
@@ -216,7 +216,7 @@ opening,new_engine_seat,new_engine_result,placements
 107,first,loss,72
 107,second,win,62
 108,first,win,51
-108,second,loss,59
+108,second,loss,65
 109,first,win,27
 109,second,win,50
 110,first,win,29
@@ -292,7 +292,7 @@ opening,new_engine_seat,new_engine_result,placements
 145,first,win,77
 145,second,win,68
 146,first,win,33
-146,second,win,42
+146,second,win,54
 147,first,win,39
 147,second,win,48
 148,first,win,49
@@ -300,7 +300,7 @@ opening,new_engine_seat,new_engine_result,placements
 149,first,loss,52
 149,second,win,62
 150,first,win,39
-150,second,win,52
+150,second,loss,53
 151,first,win,27
 151,second,loss,33
 152,first,win,51
@@ -342,7 +342,7 @@ opening,new_engine_seat,new_engine_result,placements
 170,first,win,63
 170,second,win,38
 171,first,win,39
-171,second,loss,71
+171,second,loss,65
 172,first,win,45
 172,second,loss,77
 173,first,win,59
@@ -395,7 +395,7 @@ opening,new_engine_seat,new_engine_result,placements
 196,second,win,66
 197,first,win,35
 197,second,loss,57
-198,first,win,67
+198,first,win,63
 198,second,loss,67
 199,first,loss,50
 199,second,win,42
@@ -442,7 +442,7 @@ opening,new_engine_seat,new_engine_result,placements
 220,first,win,47
 220,second,loss,65
 221,first,loss,46
-221,second,win,44
+221,second,win,42
 222,first,win,55
 222,second,loss,67
 223,first,win,53
@@ -460,9 +460,9 @@ opening,new_engine_seat,new_engine_result,placements
 229,first,loss,82
 229,second,win,60
 230,first,win,29
-230,second,loss,57
+230,second,loss,59
 231,first,win,55
-231,second,loss,71
+231,second,loss,73
 232,first,loss,56
 232,second,win,32
 233,first,win,43
@@ -488,7 +488,7 @@ opening,new_engine_seat,new_engine_result,placements
 243,first,win,61
 243,second,win,46
 244,first,win,39
-244,second,loss,77
+244,second,loss,63
 245,first,win,21
 245,second,loss,47
 246,first,win,65
@@ -530,7 +530,7 @@ opening,new_engine_seat,new_engine_result,placements
 264,first,win,73
 264,second,win,58
 265,first,win,51
-265,second,loss,55
+265,second,loss,61
 266,first,win,41
 266,second,loss,51
 267,first,win,31
@@ -595,7 +595,7 @@ opening,new_engine_seat,new_engine_result,placements
 296,second,loss,49
 297,first,win,53
 297,second,loss,77
-298,first,win,59
+298,first,win,57
 298,second,loss,77
 299,first,win,43
 299,second,loss,75

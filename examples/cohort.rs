@@ -14,6 +14,8 @@ mod positions;
 mod rescore;
 #[path = "cohort/reserves.rs"]
 mod reserves;
+#[path = "cohort/strategy.rs"]
+mod strategy;
 #[path = "cohort/styles.rs"]
 mod styles;
 use quiltfall::analysis::FEATURES;
@@ -428,7 +430,12 @@ fn main() {
         return styles::mirrors(args[2].parse().unwrap());
     }
     if args[1] == "engine-mirror" {
-        return styles::engine_mirror(args[2].parse().unwrap());
+        let keep_strategy = match args.get(3).map(String::as_str) {
+            None => true,
+            Some("reset") => false,
+            _ => panic!("usage: cohort engine-mirror GAMES [reset]"),
+        };
+        return styles::engine_mirror(args[2].parse().unwrap(), keep_strategy);
     }
     if args[1] == "review" {
         return styles::review(args[2].parse().unwrap());

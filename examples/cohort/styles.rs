@@ -216,14 +216,13 @@ struct Outcome {
     period: u32,
 }
 
-fn review_game(seed: u64, seat: u8, style: Option<Style>, weights: &Weights) -> Outcome {
-    use quiltfall::{
-        analysis::search,
-        game::{Action, GameState, Kind, Phase},
-    };
+fn review_game(seed: u64, seat: u8, style: Option<Style>, keep_strategy: bool) -> Outcome {
+    use super::strategy::{Pick, Strategy};
+    use quiltfall::game::{Action, GameState, Kind, Phase};
     let mut s = GameState::new(0);
     let mut rng = Random(119_519_900 + seed);
     let mut seen = std::collections::HashMap::new();
+    let mut strategy = Strategy::default();
     loop {
         if let Phase::Finished { winner, .. } = s.phase {
             return Outcome {
@@ -234,8 +233,12 @@ fn review_game(seed: u64, seat: u8, style: Option<Style>, weights: &Weights) -> 
         }
         // Once the random opening ends the engine is deterministic. The
         // layout includes piece IDs, reserve kinds and the current chooser.
+        // A previously proved strategy can break a loop on the same board.
         // Personality bots can break ties differently on a later visit.
-        if style.is_none() && s.move_count >= 6 {
+        if !keep_strategy {
+            strategy = Strategy::default();
+        }
+        if style.is_none() && s.move_count >= 6 && !strategy.active() {
             let key = serde_json::to_vec(&(s.turn, &s.phase, &s.pieces)).unwrap();
             if let Some(first) = seen.insert(key, s.move_count) {
                 return Outcome {
@@ -254,9 +257,11 @@ fn review_game(seed: u64, seat: u8, style: Option<Style>, weights: &Weights) -> 
         }
         let actor = s.actor();
         if s.move_count >= 6 && (actor == seat || style.is_none()) {
-            s = search(&s, 10000).swap_remove(0).result.state;
+            let action = strategy.choose(&s, &Pick::search(&s));
+            s = s.apply(actor, action).unwrap().state;
             continue;
         }
+        strategy.opponent_moves(&s);
         let action = if matches!(s.phase, Phase::Graduation { .. }) {
             s.choices().swap_remove(0)
         } else {
@@ -264,7 +269,7 @@ fn review_game(seed: u64, seat: u8, style: Option<Style>, weights: &Weights) -> 
             let code = if s.move_count < 6 {
                 choose(board, actor as usize, &mut rng, 0, None).0
             } else {
-                personality(board, actor as usize, style.unwrap(), &mut rng, weights).0
+                personality(board, actor as usize, style.unwrap(), &mut rng, &WEIGHTS).0
             };
             Action::Place {
                 kind: if code >= 64 { Kind::Cat } else { Kind::Kitten },
@@ -277,15 +282,14 @@ fn review_game(seed: u64, seat: u8, style: Option<Style>, weights: &Weights) -> 
 }
 
 // Measure the first seat and length distribution on independent openings.
-pub fn engine_mirror(games: usize) {
-    let weights = WEIGHTS;
+pub fn engine_mirror(games: usize, keep_strategy: bool) {
     const JOBS: usize = 8;
     println!("opening,winner,placements,period");
     std::thread::scope(|scope| {
         for worker in 0..JOBS {
             scope.spawn(move || {
                 for i in (worker..games).step_by(JOBS) {
-                    let result = review_game(i as u64, 0, None, &weights);
+                    let result = review_game(i as u64, 0, None, keep_strategy);
                     let winner = match result.winner {
                         Some(0) => "first",
                         Some(_) => "second",
@@ -302,7 +306,6 @@ pub fn engine_mirror(games: usize) {
 // Use authoritative positions, including each player's graduation decisions,
 // to test the exact production search against all personalities.
 pub fn review(pairs: usize) {
-    let weights = WEIGHTS;
     let jobs = STYLES
         .into_iter()
         .map(Some)
@@ -317,7 +320,7 @@ pub fn review(pairs: usize) {
                         if style.is_none() && seat == 1 {
                             break;
                         }
-                        let result = review_game(seed, seat as u8, style, &weights);
+                        let result = review_game(seed, seat as u8, style, true);
                         if let Some(winner) = result.winner {
                             *won += usize::from(winner as usize == seat);
                             lengths.push(result.moves);

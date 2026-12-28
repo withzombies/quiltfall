@@ -6,6 +6,7 @@ pub mod layout;
 mod solver;
 mod tactics;
 pub use solver::winning_action;
+pub(crate) use solver::{confirm, recover};
 pub use tactics::{Replies, replies};
 
 pub const FEATURES: [&str; 12] = [
@@ -253,17 +254,21 @@ pub struct Candidate {
 }
 
 pub fn search(s: &GameState, simulations: usize) -> Vec<Candidate> {
-    let mut candidates = search_unassisted(s, simulations);
-    if !candidates.is_empty() {
-        solver::review_formations(s, &mut candidates);
-        order(&mut candidates, s.actor());
-    }
-    candidates
+    ranked(s, simulations, true, None)
 }
 
 /// Baseline for learning attack patterns and comparing search versions.
 /// Training must not depend on previously learned moves.
 pub fn search_unassisted(s: &GameState, simulations: usize) -> Vec<Candidate> {
+    ranked(s, simulations, false, None)
+}
+
+fn ranked(
+    s: &GameState,
+    simulations: usize,
+    assisted: bool,
+    trace: Option<&solver::Trace>,
+) -> Vec<Candidate> {
     let actor = s.actor();
     let actions = s.choices();
     if actions.is_empty() {
@@ -281,7 +286,7 @@ pub fn search_unassisted(s: &GameState, simulations: usize) -> Vec<Candidate> {
             reply: None,
         })
         .collect::<Vec<_>>();
-    solver::solve(s, &mut candidates, false);
+    solver::solve(s, &mut candidates, false, trace);
     // Stratified root sampling gives every unproven choice equal work.
     for c in &mut candidates {
         if c.forced.is_some() {
@@ -294,8 +299,13 @@ pub fn search_unassisted(s: &GameState, simulations: usize) -> Vec<Candidate> {
         }
         c.value = stable(root.reply_value()).clamp(0.001, 0.999);
     }
-    solver::solve(s, &mut candidates, true);
+    solver::solve(s, &mut candidates, true, trace);
     order(&mut candidates, actor);
+    if assisted {
+        solver::review_formations(s, &mut candidates, trace);
+        solver::review_tactics(s, &mut candidates, trace);
+        order(&mut candidates, actor);
+    }
     candidates
 }
 
@@ -326,10 +336,12 @@ fn same_choice(a: &Action, b: &Action) -> bool {
     }
 }
 
-/// A proof already obtained when exploring the preceding decision. Fresh
-/// search spends its budget in a different order and can miss the same line.
+/// Evidence for the next decision. Keep its original search position so a
+/// different allocation of work on a later turn cannot erase the strategy.
 #[derive(Clone)]
 pub struct Continuation {
+    origin: GameState,
+    focused_depth: Option<u8>,
     at: GameState,
     winner: u8,
     remaining: u8,
@@ -337,6 +349,9 @@ pub struct Continuation {
 }
 
 impl Continuation {
+    // An independent proof can include the initial placement as well.
+    pub(crate) const HORIZON: u32 = solver::PROOF_DEPTH as u32 + 1;
+
     fn after(s: &GameState, played: &Candidate) -> Option<Self> {
         let winner = played.forced?;
         let at = &played.result.state;
@@ -345,6 +360,8 @@ impl Continuation {
         }
         let cost = u8::from(matches!(s.phase, Phase::Placement));
         Some(Self {
+            origin: s.clone(),
+            focused_depth: None,
             at: at.clone(),
             winner,
             remaining: played.plies?.checked_sub(cost)?,
@@ -358,6 +375,45 @@ impl Continuation {
         Self::after(s, moves.iter().find(|c| same_choice(&c.action, played))?)
     }
 
+    fn covers(&self, s: &GameState, action: &Action) -> bool {
+        self.winner != s.actor() || self.choice.as_ref().is_some_and(|a| same_choice(a, action))
+    }
+
+    // Used only when the independent search has no proof for this move.
+    // All defenses are covered. An alternative attack needs a new proof
+    // before receiving credit. Manual choices cost no placements.
+    pub(crate) fn advance(&self, s: &GameState, played: &Action) -> Option<Self> {
+        if self.at != *s {
+            return None;
+        }
+        let at = s.apply(s.actor(), played.clone()).ok()?.state;
+        if matches!(at.phase, Phase::Finished { .. }) {
+            return None;
+        }
+        let cost = u8::from(matches!(s.phase, Phase::Placement));
+        let remaining = self.remaining.checked_sub(cost)?;
+        let (origin, focused_depth) = if self.covers(s, played) {
+            (self.origin.clone(), self.focused_depth)
+        } else if confirm(&at, self.winner, remaining) {
+            (at.clone(), Some(remaining))
+        } else {
+            return None;
+        };
+        let choice = if at.actor() == self.winner {
+            Some(recover(&origin, focused_depth, &at, remaining)?)
+        } else {
+            None
+        };
+        Some(Self {
+            origin,
+            focused_depth,
+            at,
+            winner: self.winner,
+            remaining,
+            choice,
+        })
+    }
+
     fn apply(&self, s: &GameState, moves: &mut [Candidate]) {
         if self.at != *s {
             return;
@@ -365,12 +421,7 @@ impl Continuation {
         for candidate in &mut *moves {
             // A defender loses on every branch. For the winning side only
             // the specific action witnessed by the proof gets that credit.
-            if self.winner == s.actor()
-                && !self
-                    .choice
-                    .as_ref()
-                    .is_some_and(|a| same_choice(a, &candidate.action))
-            {
+            if !self.covers(s, &candidate.action) {
                 continue;
             }
             if let Some(w) = candidate.forced {
@@ -436,9 +487,17 @@ pub fn evaluate_with_previous(
 ) -> Option<Evaluation> {
     let mut moves = search(s, 10000);
     let matches = |c: &Candidate| same_choice(&c.action, &action);
-    // Cache only the independent search evidence. Jumping to a later review
-    // before earlier decisions have loaded must give the very same result.
-    let continuation = Continuation::after(s, moves.iter().find(|c| matches(c))?);
+    // Always restart the chain at the latest independent proof for the
+    // played choice. Direct jumps can reconstruct exactly this evidence.
+    let candidate = moves.iter_mut().find(|c| matches(c))?;
+    let continuation = Continuation::after(s, candidate).or_else(|| {
+        let proof = previous?.advance(s, &action)?;
+        candidate.forced = Some(proof.winner);
+        candidate.plies = Some(proof.remaining + u8::from(matches!(s.phase, Phase::Placement)));
+        candidate.value = f64::from(1 - proof.winner);
+        candidate.reply = proof.choice.clone();
+        Some(proof)
+    });
     if let Some(proof) = previous {
         proof.apply(s, &mut moves);
     }

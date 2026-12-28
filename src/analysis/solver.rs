@@ -192,7 +192,7 @@ const CAPACITY: usize = 1 << 15;
 const CENTER: u64 = 0x0000_0018_1800_0000;
 const INTERIOR: u64 = 0x0000_3c3c_3c3c_0000;
 const MAX_DEPTH: u8 = 11;
-const PROOF_DEPTH: u8 = 15;
+pub(super) const PROOF_DEPTH: u8 = 15;
 
 #[derive(Clone, Copy, Default)]
 struct Entry {
@@ -211,8 +211,98 @@ enum Mode {
     Formations,
 }
 
+// When a later search loses a previously proved strategy, replay the
+// original bounded search and collect a witness for just this position.
+// Keeping the entire tree would retain hundreds of thousands of boards.
+pub(super) struct Trace<'a> {
+    at: &'a GameState,
+    board: Board,
+    bound: u8,
+    choice: std::cell::OnceCell<Action>,
+}
+
+impl Trace<'_> {
+    fn placement(&self, board: Board, depth: u8, code: u8) {
+        if depth <= self.bound && self.board == board && matches!(self.at.phase, Phase::Placement) {
+            let _ = self.choice.set(decode(code));
+        }
+    }
+
+    fn graduation(&self, board: Board, placer: usize, depth: u8, group: u64) {
+        if depth > self.bound
+            || self.board != board
+            || !matches!(self.at.phase, Phase::Graduation { .. })
+            || placer != usize::from(self.at.actor() != self.at.turn)
+        {
+            return;
+        }
+        // The solver uses occupied squares. The replay needs the actual
+        // piece IDs, even when equal pieces have exchanged positions.
+        for action in self.at.choices() {
+            let Action::Graduate { pieces } = &action else {
+                continue;
+            };
+            let mask = pieces.iter().fold(0, |mask, id| {
+                let pos = self.at.pieces[*id as usize].pos.unwrap();
+                mask | (1u64 << (pos.x + 8 * pos.y + 9))
+            });
+            if mask == group {
+                let _ = self.choice.set(action);
+                break;
+            }
+        }
+    }
+}
+
+// A different choice from the one in a strategy can win too. Give just
+// that played branch a bounded check against the same deadline.
+pub(crate) fn confirm(root: &GameState, winner: u8, depth: u8) -> bool {
+    depth <= PROOF_DEPTH && verify(root, winner, depth, None)
+}
+
+fn verify(root: &GameState, winner: u8, depth: u8, trace: Option<&Trace>) -> bool {
+    let mut solver = Solver {
+        remaining: 6_000_000,
+        mode: if depth <= 9 {
+            Mode::Full
+        } else {
+            Mode::Extension
+        },
+        trace,
+        ..Default::default()
+    };
+    solver.forces(root, winner, depth) == Some(true)
+}
+
+pub(crate) fn recover(
+    origin: &GameState,
+    focused_depth: Option<u8>,
+    at: &GameState,
+    bound: u8,
+) -> Option<Action> {
+    if matches!(at.phase, Phase::Placement)
+        && bound > 0
+        && let Some(a) = super::tactics::winning_move(at)
+    {
+        return Some(a);
+    }
+    let trace = Trace {
+        at,
+        board: Board::from_state(at, at.actor()),
+        bound,
+        choice: Default::default(),
+    };
+    if let Some(depth) = focused_depth {
+        verify(origin, at.actor(), depth, Some(&trace));
+    } else {
+        super::ranked(origin, 10_000, true, Some(&trace));
+    }
+    trace.choice.into_inner()
+}
+
 #[derive(Default)]
-struct Solver {
+struct Solver<'a> {
+    trace: Option<&'a Trace<'a>>,
     remaining: usize,
     last: [u8; PROOF_DEPTH as usize + 1],
     graduation: Option<Action>,
@@ -226,7 +316,7 @@ fn index(b: Board) -> usize {
     (k.wrapping_mul(0x9e3779b97f4a7c15) >> (64 - CAPACITY.trailing_zeros())) as usize
 }
 
-impl Solver {
+impl Solver<'_> {
     fn spend(&mut self) -> Option<()> {
         self.remaining = self.remaining.checked_sub(1)?;
         Some(())
@@ -242,6 +332,11 @@ impl Solver {
                     let mut next = board;
                     next.0[who].remove(group);
                     if self.finish(next.resolve(actor), actor, left)? == (who == 0) {
+                        if who == 0
+                            && let Some(trace) = self.trace
+                        {
+                            trace.graduation(board, actor, left, group);
+                        }
                         return Some(who == 0);
                     }
                 }
@@ -317,6 +412,9 @@ impl Solver {
             self.spend()?;
             if self.finish(board.place(0, at, cat), 0, left.min(depth) - 1)? {
                 self.last[usize::from(left)] = code;
+                if let Some(trace) = self.trace {
+                    trace.placement(board, left.min(depth), code);
+                }
                 return Some(true);
             }
         }
@@ -378,8 +476,13 @@ impl Solver {
                         continue;
                     }
                     if self.finish(turn, actor, left - 1)? == (actor == 0) {
-                        self.last[usize::from(left)] =
-                            at.trailing_zeros() as u8 + 64 * u8::from(cat);
+                        let code = at.trailing_zeros() as u8 + 64 * u8::from(cat);
+                        self.last[usize::from(left)] = code;
+                        if actor == 0
+                            && let Some(trace) = self.trace
+                        {
+                            trace.placement(board, left, code);
+                        }
                         return Some(actor == 0);
                     }
                 }
@@ -406,6 +509,12 @@ impl Solver {
                         // On the way back out, the outermost winning selection
                         // replaces any later selections from the same turn.
                         if attack {
+                            if let Some(trace) = self.trace
+                                && left <= trace.bound
+                                && trace.at == s
+                            {
+                                let _ = trace.choice.set(a.clone());
+                            }
                             self.graduation = Some(a);
                         }
                         return Some(attack);
@@ -436,8 +545,16 @@ fn next(s: &GameState) -> u8 {
 // Each pass uses a separate budget so an expensive deep check cannot crowd
 // out short proofs. A failed attacking search says nothing about the other
 // player's chances. Only a successful proof can set the forced winner.
-pub(super) fn solve(s: &GameState, candidates: &mut [Candidate], deep: bool) {
-    let mut solver = Solver::default();
+pub(super) fn solve(
+    s: &GameState,
+    candidates: &mut [Candidate],
+    deep: bool,
+    trace: Option<&Trace>,
+) {
+    let mut solver = Solver {
+        trace,
+        ..Default::default()
+    };
     let mut order: Vec<usize> = (0..candidates.len()).collect();
     let count = u8::from(matches!(s.phase, Phase::Placement));
     if deep {
@@ -504,7 +621,7 @@ pub(super) fn solve(s: &GameState, candidates: &mut [Candidate], deep: bool) {
         }
     }
     if deep {
-        extend(s, candidates);
+        extend(s, candidates, trace);
     }
 }
 
@@ -526,7 +643,7 @@ fn check(solver: &mut Solver, c: &mut Candidate, winner: u8, depth: u8, count: u
 // When at least nine in ten placements lose, a single missed proof can
 // turn an inevitable defeat into a spurious blunder. Recheck the last
 // defenses, and look for a counterattack in the leading surviving line.
-fn extend(s: &GameState, candidates: &mut [Candidate]) {
+fn extend(s: &GameState, candidates: &mut [Candidate], trace: Option<&Trace>) {
     let actor = s.actor();
     if !matches!(s.phase, Phase::Placement) || candidates.iter().any(|c| c.forced == Some(actor)) {
         return;
@@ -545,6 +662,7 @@ fn extend(s: &GameState, candidates: &mut [Candidate]) {
             .total_cmp(&super::utility(candidates[a].value, actor))
     });
     let mut solver = Solver {
+        trace,
         remaining: 14_000_000,
         mode: Mode::Extension,
         ..Default::default()
@@ -580,10 +698,15 @@ fn extend(s: &GameState, candidates: &mut [Candidate]) {
 /// Try familiar attacking formations in otherwise unresolved positions.
 /// Check leading candidates first, reserving work for both players. A hit
 /// proposes moves to search and never supplies a result or a score.
-pub(super) fn review_formations(s: &GameState, candidates: &mut [Candidate]) {
+pub(super) fn review_formations(
+    s: &GameState,
+    candidates: &mut [Candidate],
+    trace: Option<&Trace>,
+) {
     let count = u8::from(matches!(s.phase, Phase::Placement));
     for winner in [s.actor(), 1 - s.actor()] {
         let mut solver = Solver {
+            trace,
             remaining: 1_500_000,
             mode: Mode::Formations,
             ..Default::default()
@@ -609,6 +732,42 @@ pub(super) fn review_formations(s: &GameState, candidates: &mut [Candidate]) {
                     break;
                 }
                 depth -= 2;
+            }
+        }
+    }
+}
+
+// A deeper proof can depend on one quiet move at the edge. When the same
+// position becomes the root, center-first ordering can exhaust the budget
+// before reaching it. Retry in score order with no pruning on either side.
+// Use the same nine-placement horizon on both sides of a difficult defense.
+pub(super) fn review_tactics(s: &GameState, candidates: &mut [Candidate], trace: Option<&Trace>) {
+    if !matches!(s.phase, Phase::Placement) {
+        return;
+    }
+    let actor = s.actor();
+    let us = Board::from_state(s, actor).0[0];
+    let remaining = candidates.iter().filter(|c| c.forced.is_none()).count();
+    let last_defenses =
+        remaining * 10 <= candidates.len() && !candidates.iter().any(|c| c.forced == Some(actor));
+    for (winner, depth, retry) in [
+        (1 - actor, 9, last_defenses),
+        (actor, 8, us.cats.count_ones() >= 4 && us.can_play_cat()),
+    ] {
+        if !retry {
+            continue;
+        }
+        let mut solver = Solver {
+            trace,
+            remaining: 3_200_000,
+            ..Default::default()
+        };
+        for c in &mut *candidates {
+            if solver.remaining == 0 {
+                break;
+            }
+            if c.forced.is_none() {
+                check(&mut solver, c, winner, depth, 1);
             }
         }
     }

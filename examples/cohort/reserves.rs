@@ -4,18 +4,16 @@
 use super::{
     Random, convert,
     positions::{before, place},
+    strategy::{Pick, Strategy},
     styles::{STYLES, Style, WEIGHTS, personality},
 };
-use quiltfall::{
-    analysis::search,
-    game::{Action, GameState, Kind, Phase},
-};
+use quiltfall::game::{Action, GameState, Kind, Phase};
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex, OnceLock},
 };
 
-type Memo = Mutex<HashMap<Vec<u8>, Arc<OnceLock<Action>>>>;
+type Memo = Mutex<HashMap<Vec<u8>, Arc<OnceLock<Pick>>>>;
 
 fn name(style: Option<Style>) -> String {
     style.map_or_else(|| "Engine".to_owned(), |s| format!("{s:?}"))
@@ -29,6 +27,7 @@ fn run_line(
 ) -> (Option<u8>, Vec<u8>) {
     let mut line = Vec::new();
     let mut seen = HashSet::new();
+    let mut strategy = Strategy::default();
     loop {
         if let Phase::Finished { winner, .. } = s.phase {
             return (Some(winner), line);
@@ -39,6 +38,7 @@ fn run_line(
         let actor = s.actor();
         let side = usize::from(actor);
         let action = if let Some(style) = sides[side] {
+            strategy.opponent_moves(&s);
             if matches!(s.phase, Phase::Graduation { .. }) {
                 s.choices().swap_remove(0)
             } else {
@@ -56,13 +56,11 @@ fn run_line(
             // The engine is deterministic. Share identical searches, including
             // the identities of all pieces and any pending manual choices.
             let key = serde_json::to_vec(&(s.turn, &s.phase, &s.pieces)).unwrap();
-            if sides == [None, None] && !seen.insert(key.clone()) {
+            if sides == [None, None] && !strategy.active() && !seen.insert(key.clone()) {
                 return (None, line);
             }
             let entry = memo.lock().unwrap().entry(key).or_default().clone();
-            entry
-                .get_or_init(|| search(&s, 10_000).swap_remove(0).action)
-                .clone()
+            strategy.choose(&s, entry.get_or_init(|| Pick::search(&s)))
         };
         serde_json::to_writer(&mut line, &action).unwrap();
         s = s.apply(actor, action).unwrap().state;

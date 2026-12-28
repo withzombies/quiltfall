@@ -438,6 +438,48 @@ fn preserve_a_proven_reply_only_for_the_exact_position() {
 }
 
 #[test]
+fn a_quiet_winning_continuation_survives_a_fresh_search() {
+    // Replay the alternative kitten C6 line from the Prevention game.
+    // Peach retrieves a piece after D3. Sage can then hold out with C3.
+    let mut s = position(50);
+    for a in ["kC6", "cE6", "kF6", "cC3", "cD3"]
+        .map(notation)
+        .into_iter()
+        .chain([Action::Graduate { pieces: vec![4] }, notation("cE2")])
+    {
+        s = s.apply(s.actor(), a).unwrap().state;
+    }
+    let win = evaluate(&s, notation("cD4")).unwrap();
+    assert_eq!(
+        (win.played_forced, win.played_forced_in),
+        (Some(0), Some(11))
+    );
+    s = s.apply(0, notation("cD4")).unwrap().state;
+    let defenses = search(&s, 10_000);
+    assert_eq!(defenses.len(), 48);
+    assert!(defenses.iter().all(|m| m.forced == Some(0)));
+    let block = defenses
+        .iter()
+        .find(|m| m.action == notation("kC3"))
+        .unwrap();
+    assert_eq!(block.plies, Some(10));
+
+    // Deliberately start without the previous proof, as on a direct jump.
+    let attack = evaluate(&block.result.state, notation("cF1")).unwrap();
+    assert_eq!(
+        (attack.played_forced, attack.played_forced_in),
+        (Some(0), Some(9))
+    );
+    assert_eq!(attack.grade, "Best");
+    assert!(attack.winning_choices.contains(&notation("cD2")));
+    assert!(
+        attack
+            .winning_choices
+            .contains(block.reply.as_ref().unwrap())
+    );
+}
+
+#[test]
 fn every_reply_to_a_proven_win_is_a_forced_loss() {
     let before = played_line(
         "kD4 kC4 kC3 kD3 kD4 kC2 kD3 kE4 kD3 kB3 kE5 kD5

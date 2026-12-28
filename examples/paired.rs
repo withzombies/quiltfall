@@ -1,5 +1,6 @@
-//! Compare the same search with and without learned attack proposals. Play
-//! each opening twice, exchanging seats, and emit one row per game.
+//! Isolate the formation and tactical passes by starting a fresh search on
+//! every decision. Play each opening twice, exchanging seats, and emit one
+//! row per game. The cohort mirror measures the effect of keeping a strategy.
 use quiltfall::{
     analysis::{search, search_unassisted},
     game::{GameState, Phase},
