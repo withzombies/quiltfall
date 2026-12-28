@@ -1,3 +1,4 @@
+use crate::analysis::{Evaluation, evaluate};
 use crate::game::{Action, Effect, GameState, Phase};
 use axum::{
     Json, Router,
@@ -16,6 +17,7 @@ use sqlx::{
     Row, SqliteConnection, SqlitePool,
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
 };
+use std::{collections::VecDeque, sync::Arc};
 use std::{
     convert::Infallible,
     str::FromStr,
@@ -25,9 +27,21 @@ use tokio::sync::{broadcast, watch};
 use tokio_stream::{Stream, StreamExt};
 use uuid::Uuid;
 
+type Reviews = VecDeque<((String, i64), Evaluation)>;
+
+#[derive(Serialize, Deserialize)]
+struct Decision {
+    revision: i64,
+    before: GameState,
+    actor: u8,
+    action: Action,
+    step: ReplayStep,
+}
+
 #[derive(Clone)]
 pub struct App {
     pub pool: SqlitePool,
+    reviews: Arc<tokio::sync::Mutex<Reviews>>,
     updates: broadcast::Sender<Notice>,
     secure_cookie: bool,
     shutdown: watch::Sender<bool>,
@@ -236,6 +250,7 @@ impl App {
         let (shutdown, _) = watch::channel(false);
         Ok(Self {
             pool,
+            reviews: Default::default(),
             updates,
             secure_cookie,
             shutdown,
@@ -320,6 +335,8 @@ pub fn router(app: App) -> Router {
         .route("/api/games/{id}/invite", get(invite_status))
         .route("/api/games/{id}/join", post(join))
         .route("/api/games/{id}/actions", post(act))
+        .route("/api/games/{id}/history", get(history))
+        .route("/api/games/{id}/analysis/{revision}", get(review))
         .route("/api/games/{id}/rematch", post(rematch))
         .route("/api/games/{id}/events", get(events))
         .route("/health", get(|| async { "ok" }))
@@ -669,6 +686,80 @@ async fn read(
     Ok(Json(authorized_game(&app, &id, &headers).await?))
 }
 
+async fn require_finished(app: &App, id: &str, headers: &HeaderMap) -> Result<(), ApiError> {
+    let snapshot = authorized_game(app, id, headers).await?;
+    if !matches!(snapshot.game.state.phase, Phase::Finished { .. }) {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "Analysis is available after the game ends.",
+        ));
+    }
+    Ok(())
+}
+
+async fn history(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<Decision>>, ApiError> {
+    require_finished(&app, &id, &headers).await?;
+    let records = sqlx::query_scalar::<_, String>(
+        "SELECT decision FROM game_history WHERE game_id=? ORDER BY revision",
+    )
+    .bind(id)
+    .fetch_all(&app.pool)
+    .await?;
+    Ok(Json(
+        records
+            .iter()
+            .map(|s| serde_json::from_str(s))
+            .collect::<Result<_, _>>()?,
+    ))
+}
+
+async fn review(
+    State(app): State<App>,
+    Path((id, revision)): Path<(String, i64)>,
+    headers: HeaderMap,
+) -> Result<Json<Evaluation>, ApiError> {
+    require_finished(&app, &id, &headers).await?;
+    let key = (id, revision);
+    // Serialize CPU work without holding a DB connection. The bounded cache
+    // goes away on restart, including every engine/model upgrade.
+    let mut cache = app.reviews.lock_owned().await;
+    if let Some((_, result)) = cache.iter().find(|(k, _)| k == &key) {
+        return Ok(Json(result.clone()));
+    }
+    let missing = || ApiError::new(StatusCode::NOT_FOUND, "No playable decision here.");
+    let row = sqlx::query_scalar::<_, String>(
+        "SELECT decision FROM game_history WHERE game_id=? AND revision=?",
+    )
+    .bind(&key.0)
+    .bind(revision)
+    .fetch_optional(&app.pool)
+    .await?
+    .ok_or_else(missing)?;
+    let record: Decision = serde_json::from_str(&row)?;
+    if matches!(record.action, Action::Resign) {
+        return Err(missing());
+    }
+    tokio::task::spawn_blocking(move || {
+        let result = evaluate(&record.before, record.action).ok_or_else(missing)?;
+        if cache.len() >= 512 {
+            cache.pop_front();
+        }
+        cache.push_back((key, result.clone()));
+        Ok(Json(result))
+    })
+    .await
+    .map_err(|_| {
+        ApiError::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not evaluate this move.",
+        )
+    })?
+}
+
 async fn act(
     State(app): State<App>,
     Path(id): Path<String>,
@@ -705,6 +796,19 @@ async fn act(
         state: result.state.clone(),
         effects: result.effects.clone(),
     };
+    let decision = Decision {
+        revision: game.revision + 1,
+        before: game.state.clone(),
+        actor: you as u8,
+        action: input.action.clone(),
+        step: step.clone(),
+    };
+    sqlx::query("INSERT INTO game_history(game_id,revision,decision) VALUES (?,?,?)")
+        .bind(&id)
+        .bind(decision.revision)
+        .bind(serde_json::to_string(&decision)?)
+        .execute(&mut *tx)
+        .await?;
     match input.action {
         Action::Place { .. } => {
             game.last_move = Some(LastMove {

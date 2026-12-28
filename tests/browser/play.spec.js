@@ -1548,7 +1548,7 @@ test("the eighth kitten lets you tap a piece directly after refresh", async ({
   await expect(pair.host.locator("#app")).toHaveAttribute("aria-busy", "false");
   await expect(pair.host.locator(".square.upgradeable")).toHaveCount(0);
   await expect(pair.guest.locator(".owner-0.player-card")).toContainText(
-    "1 cats in pool",
+    "1 cat in pool",
   );
   const after = await (
     await pair.host.request.get(`/api/games/${pair.id}`)
@@ -1576,7 +1576,7 @@ test("mixed full quilts allow an adult return with keyboard activation", async (
   await target.focus();
   await pair.host.keyboard.press("Enter");
   await expect(pair.guest.locator(".owner-0.player-card")).toContainText(
-    "1 cats in pool",
+    "1 cat in pool",
   );
   const after = await (
     await pair.host.request.get(`/api/games/${pair.id}`)
@@ -2559,6 +2559,60 @@ test("rules guide fits phones and desktop while an active game stays unchanged",
   expect(after.game).toEqual(before.game);
   expect(pair.errors).toEqual([]);
   await desktopContext.close();
+  await pair.hostContext.close();
+  await pair.guestContext.close();
+});
+
+test("post-game review grades both players and replays alternatives read-only", async ({
+  browser,
+}, testInfo) => {
+  const pair = await createPair(browser);
+  const { host, guest, id } = pair;
+  for (const page of [host, guest])
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  const url = `/api/games/${id}`;
+  const initial = (await (await host.request.get(url)).json()).game;
+  const [first, second] = initial.state.turn ? [guest, host] : [host, guest];
+  await expect(host.locator("#analyze")).toHaveCount(0);
+  await first.getByRole("button", { name: "A2: Empty", exact: true }).click();
+  await expect(second.locator(".board-footnote")).toContainText("MOVE 1");
+  await second.getByRole("button", { name: "F6: Empty", exact: true }).click();
+  await expect(first.locator(".board-footnote")).toContainText("MOVE 2");
+  await first.getByRole("button", { name: "C2: Empty", exact: true }).click();
+  await expect(second.locator(".board-footnote")).toContainText("MOVE 3");
+  await second.getByRole("button", { name: "D3: Empty", exact: true }).click();
+  await expect(first.locator(".board-footnote")).toContainText("MOVE 4");
+  await resignGuest(pair);
+  const saved = (await (await host.request.get(url)).json()).game;
+  await host.locator("#analyze").click();
+  await expect(host.locator(".review-progress")).toContainText("4 of 4", {
+    timeout: 15000,
+  });
+  await expect(host.locator(".review-details")).toContainText("Best found");
+  await expect(host.locator(".piece")).toHaveCount(0);
+  await host.locator("#review-played").click();
+  await expect(host.locator(".piece")).toHaveCount(1);
+  await host.locator("#review-next").click();
+  await expect(host.locator("h1")).toContainText("Reviewing move 2");
+  await host.locator("#review-best").click();
+  await expect(host.locator("#replay-status")).toContainText("Suggested");
+  await expect(host.locator(".square.available")).toHaveCount(0);
+  await expect(guest.locator(".cat-party")).toBeVisible();
+  await host.screenshot({
+    path: `test-results/${testInfo.project.name}-analysis.png`,
+    fullPage: true,
+  });
+  expect((await new AxeBuilder({ page: host }).analyze()).violations).toEqual(
+    [],
+  );
+  await host.locator("#review-select").selectOption("3");
+  await expect(host.locator(".review-details")).toContainText("A2 and B1");
+  await host.locator("#review-chart").click({ position: { x: 2, y: 10 } });
+  await expect(host.locator("h1")).toContainText("Reviewing move 1");
+  await host.locator("#replay-return").click();
+  await expect(host.locator(".cat-party")).toBeVisible();
+  expect((await (await host.request.get(url)).json()).game).toEqual(saved);
+  expect(pair.errors).toEqual([]);
   await pair.hostContext.close();
   await pair.guestContext.close();
 });

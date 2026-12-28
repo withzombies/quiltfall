@@ -27,3 +27,14 @@ opt-level = "s"
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+[profile.study]
+inherits = "release"
+opt-level = 3
+strip = "none"
+lto = false
+
+# macOS must load SQLx's procedural macro during compilation. Stripping this
+# host library can invalidate its LINKEDIT alignment. Keep the app stripped.
+[profile.release.build-override]
+strip = "none"

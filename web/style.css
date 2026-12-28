@@ -1537,3 +1537,127 @@ dialog h2 {
 .rematch-actions .button {
   flex: 1 1 110px;
 }
+#review {
+  max-width: 464px;
+  margin: 10px auto 28px;
+  text-align: center;
+  font-size: 13px;
+}
+#analyze {
+  margin-top: 12px;
+}
+.review-nav,
+.review-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.review-nav select {
+  min-width: 0;
+  flex: 1;
+  padding: 10px 4px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 9px;
+  color: var(--ink);
+  font: inherit;
+}
+.review-nav button {
+  min-height: 44px;
+}
+.review-nav button:disabled {
+  opacity: 0.45;
+}
+.review-details {
+  padding: 12px;
+  background: #fffdf7;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  line-height: 1.45;
+}
+.review-details strong {
+  font: 700 18px var(--serif);
+  color: var(--green);
+}
+.review-details p {
+  margin: 5px 0;
+}
+.reply-table {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.reply-table caption {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.reply-table th,
+.reply-table td {
+  padding: 3px 2px;
+}
+.reply-table th:first-child {
+  text-align: left;
+}
+.reply-table tbody th {
+  font-weight: 400;
+}
+.reply-table td {
+  white-space: nowrap;
+}
+.review-legend {
+  font-weight: bold;
+  margin: 16px 0 5px;
+}
+.review-legend span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#review-chart {
+  width: 100%;
+  height: 78px;
+  cursor: crosshair;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.review-progress {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 6px 0 10px;
+}
+#review details {
+  margin: 14px 0;
+  text-align: left;
+  color: var(--muted);
+  line-height: 1.5;
+}
+#review summary {
+  cursor: pointer;
+}
+#review .button {
+  padding: 10px;
+  font-size: 13px;
+}
+.review-verdict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.review-verdict span {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--green);
+}
+.review-score {
+  margin: 6px 0;
+  font-variant-numeric: tabular-nums;
+}
+.review-player {
+  overflow-wrap: anywhere;
+  margin: 5px 0;
+}

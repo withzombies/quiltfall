@@ -1464,3 +1464,86 @@ async fn repeated_graduation_continues_after_restart() {
     }
     assert_eq!(done["effects"].as_array().unwrap().len(), 6);
 }
+
+#[tokio::test]
+async fn review_requires_a_finished_game_and_a_seat_and_survives_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!("sqlite://{}", dir.path().join("review.db").display());
+    let state = App::open(&url, false).await.unwrap();
+    let routes = router(state.clone());
+    let (id, host, _) = create(&routes, "Roo").await;
+    let guest = join(&routes, &id, "Bean").await;
+    let (_, other, _) = create(&routes, "Outsider").await;
+    let history = format!("/api/games/{id}/history");
+    let review = format!("/api/games/{id}/analysis/2");
+    let actions = format!("/api/games/{id}/actions");
+    let snap = snapshot(&routes, &id, &host).await;
+    let actor = snap["game"]["state"]["turn"].as_u64().unwrap() as usize;
+    let action = json!({"revision":1,"action":{"type":"place","kind":"kitten","x":2,"y":4}});
+    for expected in [StatusCode::OK, StatusCode::CONFLICT] {
+        assert_eq!(
+            request(
+                &routes,
+                "POST",
+                &actions,
+                [&host, &guest][actor],
+                action.clone()
+            )
+            .await
+            .status(),
+            expected
+        );
+    }
+    for path in [&history, &review] {
+        assert_eq!(
+            request(&routes, "GET", path, &host, json!(null))
+                .await
+                .status(),
+            StatusCode::CONFLICT
+        );
+    }
+    let end = body(
+        request(
+            &routes,
+            "POST",
+            &actions,
+            &guest,
+            json!({"revision":2,"action":{"type":"resign"}}),
+        )
+        .await,
+    )
+    .await;
+    state.pool.close().await;
+    let routes = router(App::open(&url, false).await.unwrap());
+    for path in [&history, &review] {
+        assert_eq!(
+            request(&routes, "GET", path, &other, json!(null))
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    let rows = body(request(&routes, "GET", &history, &guest, json!(null)).await).await;
+    assert_eq!(rows.as_array().unwrap().len(), 2);
+    assert_eq!(rows[0]["before"], snap["game"]["state"]);
+    assert_eq!(rows[0]["step"]["state"], rows[1]["before"]);
+    let first = body(request(&routes, "GET", &review, &guest, json!(null)).await).await;
+    assert!(first["score"].is_number());
+    assert_eq!(
+        first,
+        body(request(&routes, "GET", &review, &host, json!(null)).await).await
+    );
+    assert_eq!(
+        request(
+            &routes,
+            "GET",
+            &format!("/api/games/{id}/analysis/3"),
+            &guest,
+            json!(null)
+        )
+        .await
+        .status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(snapshot(&routes, &id, &host).await["game"], end["game"]);
+}

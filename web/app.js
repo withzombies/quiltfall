@@ -60,7 +60,9 @@ async function api(path, payload) {
     headers: { "Content-Type": "application/json" },
     cache: "no-store",
     credentials: "same-origin",
-    signal: AbortSignal.timeout(5000),
+    // A refresh immediately after confirming a move must not cancel its POST.
+    keepalive: payload !== undefined && path.endsWith("/actions"),
+    signal: AbortSignal.timeout(path.includes("/analysis/") ? 30000 : 5000),
     ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
   });
   const data = await response
@@ -202,7 +204,7 @@ function gameList() {
 
 function renderJoin() {
   root.setAttribute("aria-busy", "false");
-  root.innerHTML = `<section class="join-page animate__animated animate__fadeInUp"><img class="hero-art" src="/hero.svg" alt="Cats on a quilt"><div class="card"><span class="eyebrow">THERE’S ROOM FOR TWO</span><h1 style="margin-top:14px">You’re invited.</h1><p class="small">Find a comfy spot. Your partner is waiting.</p>${form("join")}</div></section>`;
+  root.innerHTML = `<section class="join-page animate__animated animate__fadeIn"><img class="hero-art" src="/hero.svg" alt="Cats on a quilt"><div class="card"><span class="eyebrow">THERE’S ROOM FOR TWO</span><h1 style="margin-top:14px">You’re invited.</h1><p class="small">Find a comfy spot. Your partner is waiting.</p>${form("join")}</div></section>`;
   bindNameForm(true);
 }
 
@@ -262,7 +264,7 @@ function playerCard(owner) {
     current.game.players.length === 2 &&
     current.game.state.phase.type !== "finished" &&
     decisionPlayer(current) === owner;
-  return `<div class="player-card owner-${owner} ${active ? "active" : ""}"><div class="player-name"><i class="player-dot"></i><span>${escape(player?.name ?? "Your partner")}</span>${current.you === owner ? '<span class="you-tag">YOU</span>' : ""}</div><div class="player-pool">${player ? `${counts.kitten} kittens · ${counts.cat} cats in pool` : "Saving them a spot"}</div></div>`;
+  return `<div class="player-card owner-${owner} ${active ? "active" : ""}"><div class="player-name"><i class="player-dot"></i><span>${escape(player?.name ?? "Your partner")}</span>${current.you === owner ? '<span class="you-tag">YOU</span>' : ""}</div><div class="player-pool">${player ? `${counts.kitten} ${counts.kitten === 1 ? "kitten" : "kittens"} · ${counts.cat} ${counts.cat === 1 ? "cat" : "cats"} in pool` : "Saving them a spot"}</div></div>`;
 }
 
 function position(node, pos) {
@@ -270,7 +272,412 @@ function position(node, pos) {
   node.style.top = `${(pos.y * 100) / 6}%`;
 }
 
+function actionName(action, before) {
+  const square = ({ x, y }) => String.fromCharCode(65 + x) + (y + 1);
+  if (action.type === "place")
+    return (action.kind === "cat" ? "Cat " : "Kitten ") + square(action);
+  return (
+    (action.pieces.length === 1 ? "Retrieve " : "Graduate ") +
+    action.pieces.map((id) => square(before.pieces[id].pos)).join(" · ")
+  );
+}
+
+function scoreLabel(score, forced) {
+  if (forced != null)
+    return escape(current.game.players[forced].name) + " has a forced win";
+  if (Math.abs(score) < 0.05) return "Even (0.0)";
+  return (score > 0 ? "+" : "") + score.toFixed(1);
+}
+
+function placementLimit(n) {
+  if (!n) return " on this turn";
+  return n === 1 ? " in one placement" : " within " + n + " placements";
+}
+
+function winningOptions(row) {
+  const a = row.analysis;
+  const options = a.winning_choices;
+  if (!options || options.length < 2) return "";
+  const best = actionName(a.suggested, row.before);
+  const played = actionName(row.action, row.before);
+  const other = options
+    .map((action) => actionName(action, row.before))
+    .filter((name) => name !== best && name !== played);
+  return other.length
+    ? `<p>Also winning · ${other.map(escape).join(", ")}</p>`
+    : "";
+}
+
+function reviewReason(row) {
+  const a = row.analysis;
+  const opponent = escape(current.game.players[1 - row.actor].name);
+  const suggested = escape(actionName(a.suggested, row.before));
+  const reply = a.winning_reply ?? a.forcing_reply;
+  const replyLimit = a.played_forced_in - Number(row.action.type === "place");
+  const counter = reply
+    ? `${opponent} can ${a.winning_reply ? "win immediately" : "force a win within " + replyLimit + " placements"} with ${escape(actionName(reply, row.step.state))}.`
+    : "";
+  if (a.forced === row.actor) {
+    if (a.played_forced === row.actor) {
+      if (row.step.state.phase.type === "finished")
+        return "This move wins immediately.";
+      const quicker =
+        a.forced_in < a.played_forced_in
+          ? ` ${suggested} wins${placementLimit(a.forced_in)}.`
+          : "";
+      return `This move forces a win${placementLimit(a.played_forced_in)} against every defense.${quicker}`;
+    }
+    return `${suggested} forces a win${placementLimit(a.forced_in)}. ${counter}`;
+  }
+  if (a.played_forced === 1 - row.actor) {
+    if (a.forced === a.played_forced) {
+      const delay =
+        a.forced_in > a.played_forced_in
+          ? ` The longest defense found starts with ${suggested} and lasts up to ${a.forced_in} placements.`
+          : "";
+      return `${counter || "The opponent can force a win."}${delay}`;
+    }
+    return (
+      counter ||
+      "This choice allows a forced win. The search found no forced loss after the suggestion."
+    );
+  }
+  const played = a.played_replies;
+  const best = a.suggested_replies;
+  if (played && best && played.most_cats_gained > best.most_cats_gained) {
+    const n = played.most_cats_gained;
+    const action = escape(actionName(played.graduation_move, row.step.state));
+    const alternative = best.graduations
+      ? `After ${suggested}, the most they can gain is ${best.most_cats_gained}.`
+      : `${suggested} prevents graduation on their next turn.`;
+    return `${opponent} can gain ${n} adult ${n === 1 ? "cat" : "cats"} with ${action}. ${alternative}`;
+  }
+  if (
+    played &&
+    best &&
+    played.threats > best.threats &&
+    played.legal === best.legal
+  )
+    return `${suggested} cuts the number of replies that threaten a win from ${played.threats} to ${best.threats}.`;
+  if (a.loss <= 1)
+    return "Within one percentage point of the strongest choice found.";
+  const count = (step, owner, test) =>
+    step.state.pieces.filter((p) => p.owner === owner && test(p)).length;
+  for (const side of [row.actor, 1 - row.actor]) {
+    for (const [label, test] of [
+      ["adult cats in total", (p) => p.kind === "cat"],
+      ["pieces on the quilt", (p) => p.pos],
+      [
+        "pieces in the center",
+        (p) => p.pos && [2, 3].includes(p.pos.x) && [2, 3].includes(p.pos.y),
+      ],
+    ]) {
+      const before = count(row.step, side, test),
+        after = count(a, side, test);
+      if (side === row.actor ? after > before : before > after)
+        return `The suggestion leaves ${escape(current.game.players[side].name)} with ${after} ${label} instead of ${before}.`;
+    }
+  }
+  return "The suggested choice fared better across simulated replies.";
+}
+
+function cornerNote(row) {
+  const pairs = [
+    ["A2", "B1"],
+    ["E1", "F2"],
+    ["A5", "B6"],
+    ["E6", "F5"],
+  ];
+  const owner = (state, square) =>
+    state.pieces.find(
+      ({ pos }) =>
+        pos &&
+        pos.x === square.charCodeAt(0) - 65 &&
+        pos.y === Number(square[1]) - 1,
+    )?.owner;
+  for (const [state, label] of [
+    [row.step.state, "The played move"],
+    [row.analysis.state, "The suggestion"],
+  ]) {
+    for (const [a, b] of pairs) {
+      const side = owner(state, a);
+      if (side == null || owner(state, b) !== side) continue;
+      if (owner(row.before, a) === side && owner(row.before, b) === side)
+        continue;
+      const name = escape(current.game.players[side].name);
+      return `<p>${label} leaves ${name} on ${a} and ${b}. Those pieces touch, but neither end of that diagonal has room for a third piece.</p>`;
+    }
+  }
+  return "";
+}
+
+function reserveNote(row) {
+  const a = row.analysis;
+  if (
+    a.loss <= 1 ||
+    a.forced === row.actor ||
+    (a.forced === a.played_forced && a.forced != null)
+  )
+    return "";
+  const adults = (state) =>
+    state.pieces.filter((p) => p.owner === row.actor && p.kind === "cat");
+  const before = adults(row.before);
+  const played = adults(row.step.state);
+  const best = adults(a.state);
+  const pool = (pieces) => pieces.filter((p) => !p.pos).length;
+  const available = pool(best);
+  if (pool(played) || !available || available <= pool(before)) return "";
+  const promoted = best.length - before.length;
+  const label = escape(actionName(a.suggested, row.before));
+  const gain =
+    promoted > 0
+      ? `promotes ${promoted} ${promoted === 1 ? "kitten" : "kittens"} and `
+      : "";
+  return `<p>${label} ${gain}leaves ${available} adult ${available === 1 ? "cat" : "cats"} in reserve. The played move leaves none.</p>`;
+}
+
+function replyTable(row) {
+  const a = row.analysis;
+  const played = a.played_replies;
+  const best = a.suggested_replies;
+  if (!played || !best) return "";
+  const compare =
+    actionName(row.action, row.before) !== actionName(a.suggested, row.before);
+  const types = [
+    ["wins", "Win immediately"],
+    ["graduations", "Gain cats"],
+    ["threats", "Threaten a win"],
+  ].filter(([key]) => played[key] || best[key]);
+  if (!types.length) return "";
+  const cell = (r, key) => `<td>${r[key]} / ${r.legal}</td>`;
+  const name = escape(current.game.players[1 - row.actor].name);
+  return `<table class="reply-table"><caption>Replies for ${name}</caption>
+    <thead><tr><th scope="col">Outcome</th><th scope="col">Played</th>${compare ? '<th scope="col">Suggested</th>' : ""}</tr></thead>
+    <tbody>${types.map(([key, label]) => `<tr><th scope="row">${label}</th>${cell(played, key)}${compare ? cell(best, key) : ""}</tr>`).join("")}</tbody></table>`;
+}
+
+function reviewPanel(session) {
+  const { rows, position: i } = session;
+  const row = rows[i],
+    a = row.analysis;
+  const done = rows.filter((r) => r.analysis);
+  const before = a && scoreLabel(a.score, a.forced);
+  const after = a && scoreLabel(a.played_score, a.played_forced);
+  const points = [
+    rows[0].analysis?.score,
+    ...rows.map((r) => r.analysis?.played_score),
+  ];
+  const x = (j) => (j * 300) / rows.length;
+  const y = (v) => 36 - 3.3 * v;
+  const path = points
+    .map((v, j) =>
+      v == null ? "" : `${points[j - 1] == null ? "M" : "L"}${x(j)} ${y(v)}`,
+    )
+    .join(" ");
+  const marker = session.variant === "played" ? i + 1 : i;
+  const chart = `<div class="review-legend"><span>+ ${escape(current.game.players[0].name)}</span><span>− ${escape(current.game.players[1].name)}</span></div>
+  <svg id="review-chart" viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true">
+  <path fill="#f7e5d9" d="M0 0H300V36H0Z"/><path fill="#e5ecdf" d="M0 36H300V72H0Z"/>
+  <path d="M0 36H300" stroke="#898371" stroke-dasharray="3 3"/>
+  <path d="${path}" fill="none" stroke="#424637" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M${x(marker)} 0v72" stroke="#584331"/>
+  ${points[marker] == null ? "" : `<circle cx="${x(marker)}" cy="${y(points[marker])}" r="3.4" fill="#584331"/>`}
+  </svg>`;
+  const summary =
+    done.length === rows.length
+      ? current.game.players
+          .map((p, seat) => {
+            const decisions = rows.filter((r) => r.actor === seat);
+            if (!decisions.length) return "";
+            const worst = decisions.reduce((b, r) =>
+              r.analysis.loss > b.analysis.loss ? r : b,
+            );
+            const avg =
+              decisions.reduce((sum, r) => sum + r.analysis.loss, 0) /
+              decisions.length;
+            const misses = decisions.filter(
+              (r) =>
+                r.analysis.grade === "Mistake" ||
+                r.analysis.grade === "Blunder",
+            ).length;
+            return `<div class="review-player"><b>${escape(p.name)}</b> · ${(100 - avg).toFixed(1)}% accuracy · ${misses} major ${misses === 1 ? "error" : "errors"} ${worst.analysis.loss > 1 ? `<button class="text-button" data-jump="${rows.indexOf(worst)}">Largest loss · move ${worst.step.state.move_count}</button>` : ""}</div>`;
+          })
+          .join("")
+      : "";
+  return `<div class="review-nav"><button id="review-prev" class="text-button" ${i === 0 ? "disabled" : ""}>← Prev</button>
+  <select id="review-select" aria-label="Review decision">${rows.map((r, j) => `<option value="${j}" ${i === j ? "selected" : ""}>${r.step.state.move_count} · ${escape(actionName(r.action, r.before))} ${r.analysis ? " · " + r.analysis.grade : ""}</option>`).join("")}</select>
+  <button id="review-next" class="text-button" ${i === rows.length - 1 ? "disabled" : ""}>Next →</button></div>
+  <div class="review-details">${
+    a
+      ? `<div class="review-verdict"><strong>${a.grade}</strong><span>${a.grade === "Forced loss" ? `All ${a.alternatives} choices lose` : `Rank ${a.rank} of ${a.alternatives}`}</span></div>
+  <div class="review-score">Advantage · ${before === after ? after : `${before} → ${after}`}</div>
+  <p>${reviewReason(row)}</p>${winningOptions(row)}${reserveNote(row)}${cornerNote(row)}
+  <div>Best found · <b>${escape(actionName(a.suggested, row.before))}</b> · ${a.loss.toFixed(1)} pp lost</div>`
+      : "Evaluating this decision…"
+  }${a ? replyTable(row) : ""}</div>
+  <div class="replay-controls"><button class="button secondary" id="review-played">Replay move</button><button class="button" id="review-best" ${a ? "" : "disabled"}>Show best move</button></div>
+  ${chart}
+  <div class="review-progress">${rows[0].before.move_count ? "Partial history · " : ""}${done.length} of ${rows.length} decisions analyzed${session.failed ? ' · <button class="text-button" id="review-retry">Retry</button>' : ""}</div>
+  ${summary}
+  <details><summary>How to read the review</summary><p>Above zero favors ${escape(current.game.players[0].name)}. Below zero favors ${escape(current.game.players[1].name)}. The scale runs from −10 to +10. Each point after the opening shows the move played. Tap the graph or choose a decision to inspect it. The card compares the best move found with the move played from that position.</p><p>Reply counts show how many legal placements win, gain adult cats or threaten a win on the following turn if left alone. A reply may do more than one. Only a forced win holds against every defense.</p><p>A forced win includes every legal defense and every graduation choice. The limit counts placements by both players, including the selected placement. A shorter win can also exist. If all choices lose, the grade is Forced loss and the player loses no further points. The search can miss deeper wins.</p><p>Each estimate combines the strongest reply found with simulated play using a model trained on self-play. Five percentage points (pp) of winning chances equal one point on the graph. Accuracy is 100 minus the average pp lost per decision. Choices within one percentage point share credit. Major errors include mistakes and blunders. The estimates use simulated games. Close rankings can change with deeper search. Resignation is ungraded.</p></details>
+  <button class="text-button" id="replay-return">Back to result</button>`;
+}
+
+function drawReview() {
+  const session = replay;
+  const panel = root.querySelector("#review");
+  if (!session?.rows || !panel) return;
+  const focus = panel.contains(document.activeElement)
+    ? document.activeElement.id
+    : null;
+  const open = panel.querySelector("details")?.open;
+  const updated = document.createElement("template");
+  updated.innerHTML = reviewPanel(session);
+  const nav = panel.querySelector(".review-nav");
+  if (nav) {
+    const incoming = updated.content.querySelector(".review-nav");
+    const options = nav.querySelectorAll("option");
+    incoming.querySelectorAll("option").forEach((option, i) => {
+      if (options[i].textContent !== option.textContent)
+        options[i].textContent = option.textContent;
+    });
+    incoming.remove();
+    while (nav.nextSibling) nav.nextSibling.remove();
+  }
+  panel.append(updated.content);
+  panel.querySelector("details").open = !!open;
+  const go = (i, variant = "before") =>
+    showDecision(session.rows, i, variant, session.failed);
+  panel.querySelector("#review-prev").onclick = () => go(session.position - 1);
+  panel.querySelector("#review-next").onclick = () => go(session.position + 1);
+  panel.querySelector("#review-select").onchange = (e) =>
+    go(Number(e.target.value));
+  panel.querySelector("#review-chart").onclick = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const index = Math.round(
+      ((e.clientX - rect.left) / rect.width) * session.rows.length,
+    );
+    if (index === session.rows.length) go(index - 1, "played");
+    else go(index);
+  };
+  for (const jump of panel.querySelectorAll("[data-jump]"))
+    jump.onclick = () => go(Number(jump.dataset.jump));
+  panel.querySelector("#review-played").onclick = () =>
+    go(session.position, "played");
+  panel.querySelector("#review-best").onclick = () =>
+    go(session.position, "best");
+  panel.querySelector("#replay-return").onclick = returnToLive;
+  panel
+    .querySelector("#review-retry")
+    ?.addEventListener("click", () => loadScores(session.rows));
+  if (focus && focus !== document.activeElement.id)
+    document.getElementById(focus)?.focus({ preventScroll: true });
+}
+
+async function showDecision(rows, i, variant = "before", failed = false) {
+  const row = rows[i];
+  if (!row) return;
+  const focus = document.activeElement.id;
+  stopMotion();
+  const step = variant === "best" ? row.analysis : row.step;
+  const action = variant === "best" ? row.analysis.suggested : row.action;
+  const recording = { before: row.before, steps: [step] };
+  const controller = new AbortController();
+  const label =
+    variant === "best"
+      ? "Suggested"
+      : variant === "played"
+        ? "Played"
+        : "Before";
+  const session = {
+    rows,
+    highlights:
+      action.type === "place"
+        ? [action]
+        : action.pieces.map((id) => row.before.pieces[id].pos),
+    position: i,
+    variant,
+    failed,
+    recording,
+    controller,
+    state: row.before,
+    label: `${label} · ${current.game.players[row.actor].name} · ${actionName(action, row.before)}`,
+  };
+  replay = session;
+  renderGame();
+  const restore = () =>
+    (
+      document.getElementById(focus) ?? document.getElementById("review-select")
+    )?.focus({ preventScroll: true });
+  restore();
+  if (variant === "before") return;
+  if (!reducedMotion.matches) {
+    animating = true;
+    try {
+      await animateEffects(
+        {
+          ...current,
+          game: { ...current.game, state: step.state },
+          effects: step.effects,
+        },
+        controller.signal,
+      );
+    } catch {
+      if (!controller.signal.aborted)
+        message("Showing the result without animation.");
+    }
+    if (replay !== session) return;
+    animating = false;
+  }
+  session.state = step.state;
+  renderGame();
+  restore();
+}
+
+async function loadScores(rows) {
+  const id = gameId;
+  replay.failed = false;
+  try {
+    while (replay?.rows === rows) {
+      const row = rows[replay.position].analysis
+        ? rows.find((r) => !r.analysis)
+        : rows[replay.position];
+      if (!row) return;
+      row.analysis = await api(`/api/games/${id}/analysis/${row.revision}`);
+      if (replay?.rows === rows) drawReview();
+    }
+  } catch {
+    if (replay?.rows === rows) {
+      replay.failed = true;
+      drawReview();
+    }
+  }
+}
+
+async function analyzeGame(event) {
+  const game = current.game;
+  event.currentTarget.disabled = true;
+  try {
+    const history = await api(`/api/games/${game.id}/history`);
+    if (current?.game !== game || replay) return;
+    const rows = history.filter((r) => r.action.type !== "resign");
+    if (!rows.length) {
+      message("No recorded moves are available for this game.");
+      return;
+    }
+    showDecision(rows, 0);
+    loadScores(rows);
+  } catch (error) {
+    message(error.message);
+  } finally {
+    const button = root.querySelector("#analyze");
+    if (button) button.disabled = false;
+  }
+}
+
 function replayControls() {
+  if (replay?.rows)
+    return '<section id="review" aria-label="Game analysis"></section>';
   if (replay) {
     return `<div class="replay-controls" role="group" aria-label="Move replay"><button class="button secondary" id="replay-return">Return to live</button>${reducedMotion.matches && replay.index < replay.frames.length - 1 ? '<button class="button" id="replay-next">Next step</button>' : ""}</div>`;
   }
@@ -280,6 +687,11 @@ function replayControls() {
 }
 
 function bindReplayControls() {
+  if (replay?.rows) {
+    drawReview();
+    return;
+  }
+  root.querySelector("#analyze")?.addEventListener("click", analyzeGame);
   root
     .querySelector("#replay-last-move")
     ?.addEventListener("click", startReplay);
@@ -300,9 +712,12 @@ function bindReplayControls() {
 
 function returnToLive() {
   if (!replay) return;
+  const review = !!replay.rows;
   stopMotion();
   renderGame();
-  root.querySelector("#replay-last-move")?.focus({ preventScroll: true });
+  root
+    .querySelector(review ? "#analyze" : "#replay-last-move")
+    ?.focus({ preventScroll: true });
 }
 
 async function startReplay() {
@@ -416,6 +831,7 @@ function renderResult() {
     <div class="winner-chip">${escape(name)} <span>· quilt champion</span></div>
     <p class="result-details"><span class="result-reason">${reason}</span> · ${state.move_count} moves</p>
     <div class="rematch-controls" aria-live="polite"></div>
+    <button class="button secondary" id="analyze">Analyze game</button>
     ${replayControls()}
     <div class="result-links"><button class="text-button" id="view-quilt">View final quilt</button><a href="/">Your games</a></div>
   </section>`;
@@ -488,7 +904,9 @@ function renderGame() {
   for (let y = 0; y < 6; y++) {
     for (let x = 0; x < 6; x++) {
       const p = state.pieces.find((p) => p.pos?.x === x && p.pos?.y === y);
-      const highlighted = p && selected.includes(p.id);
+      const highlighted =
+        (p && selected.includes(p.id)) ||
+        replay?.highlights?.some((pos) => pos.x === x && pos.y === y);
       const available = eligible && canPlace(current, selectedKind, x, y);
       const upgradeable = eligible && yourGraduation && p && singles.has(p.id);
       const action = upgradeable
@@ -509,7 +927,7 @@ function renderGame() {
   root.innerHTML = `<section class="game-page">
     <div class="game-nav">${finished && !replay ? '<button class="text-button" id="celebration-back">← Back to celebration</button>' : '<a href="/">← Your games</a>'}<span class="connection ${connected ? "" : "offline"}" id="connection">${connectionLabel()}</span></div>
     <div class="players">${playerCard(0)}<span class="versus">&amp;</span>${playerCard(1)}</div>
-    <div class="game-status" aria-live="polite"><h1>${replay ? `Replaying move ${replay.recording.steps[0].state.move_count}` : finished ? "The final quilt" : escape(turnMessage(current))}</h1><p ${replay ? 'id="replay-status"' : ""}>${escape(subtitle)}</p></div>
+    <div class="game-status" aria-live="polite"><h1>${replay ? `${replay.rows ? "Reviewing" : "Replaying"} move ${replay.recording.steps[0].state.move_count}` : finished ? "The final quilt" : escape(turnMessage(current))}</h1><p ${replay ? 'id="replay-status"' : ""}>${escape(subtitle)}</p></div>
     <div class="motion-viewport"><div class="bed-frame"><div class="quilt"><div class="board" role="group" aria-label="Six by six quilt board">${squares}</div><div class="pieces-layer" aria-hidden="true"></div></div></div></div>
     <div class="board-footnote"><span>A LITTLE NUDGE GOES A LONG WAY</span><span>MOVE ${state.move_count}</span></div>
     ${replayControls()}
@@ -845,6 +1263,18 @@ async function submit(action, endpoint = "actions") {
     if (epoch !== routeEpoch || gameId !== id) return;
     if (error.current) await enqueue(error.current, false);
     else {
+      if (endpoint === "actions") {
+        // Give a keepalive POST time to commit. WebKit can discard its
+        // response on reload while the server is still applying the action.
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        if (
+          epoch !== routeEpoch ||
+          gameId !== id ||
+          !canConnect() ||
+          current.game.revision !== revision
+        )
+          return;
+      }
       // A response may be lost after a successful commit. Read saved state
       // before restoring controls, including the accepted next-game link.
       try {
@@ -1378,6 +1808,7 @@ reducedMotion.addEventListener("change", () => {
   }
 });
 window.addEventListener("resize", () => {
+  if (replay?.rows && !animating) return;
   if (animating || replay) {
     stopMotion();
     renderGame();

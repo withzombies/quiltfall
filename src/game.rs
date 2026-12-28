@@ -43,7 +43,7 @@ pub struct GameState {
     pub move_count: u32,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
     Place { kind: Kind, x: i8, y: i8 },
@@ -90,6 +90,53 @@ impl GameState {
         }
     }
 
+    pub fn actor(&self) -> u8 {
+        match &self.phase {
+            Phase::Graduation { options } => self.pieces[options[0][0] as usize].owner,
+            _ => self.turn,
+        }
+    }
+
+    /// Distinct choices for search, excluding resignation and duplicate pool pieces.
+    pub fn choices(&self) -> Vec<Action> {
+        match &self.phase {
+            Phase::Finished { .. } => Vec::new(),
+            Phase::Graduation { options } => options
+                .iter()
+                .map(|pieces| Action::Graduate {
+                    pieces: pieces.clone(),
+                })
+                .collect(),
+            Phase::Placement => {
+                let mut occupied = [false; 36];
+                for piece in &self.pieces {
+                    if let Some(p) = piece.pos {
+                        occupied[(6 * p.y + p.x) as usize] = true;
+                    }
+                }
+                let mut actions = Vec::with_capacity(72);
+                for kind in [Kind::Kitten, Kind::Cat] {
+                    if self
+                        .pieces
+                        .iter()
+                        .any(|p| p.owner == self.turn && p.pos.is_none() && p.kind == kind)
+                    {
+                        for i in 0..36i8 {
+                            if !occupied[i as usize] {
+                                actions.push(Action::Place {
+                                    kind,
+                                    x: i % 6,
+                                    y: i / 6,
+                                });
+                            }
+                        }
+                    }
+                }
+                actions
+            }
+        }
+    }
+
     pub fn apply(&self, actor: u8, action: Action) -> Result<Transition, &'static str> {
         if actor > 1 {
             return Err("Unknown player.");
@@ -108,11 +155,7 @@ impl GameState {
         }
         // Pending options always contain one owner's pieces. The placing
         // player's turn continues while their opponent chooses a graduation.
-        let decision_player = match &self.phase {
-            Phase::Graduation { options } => self.pieces[options[0][0] as usize].owner,
-            _ => self.turn,
-        };
-        if actor != decision_player {
+        if actor != self.actor() {
             return Err("It is your partner's turn.");
         }
         match action {
@@ -218,27 +261,27 @@ impl GameState {
     }
 
     fn lines(&self, owner: u8) -> Vec<Vec<u8>> {
-        let mut lines = Vec::new();
-        for piece in &self.pieces {
-            if piece.owner != owner {
-                continue;
+        // Padded rows let the four straight-line scans stop at the border.
+        let mut board = [None; 64];
+        for p in &self.pieces {
+            if p.owner == owner
+                && let Some(pos) = p.pos
+            {
+                board[(pos.y as usize + 1) * 8 + pos.x as usize + 1] = Some(p.id);
             }
-            let Some(pos) = piece.pos else {
-                continue;
-            };
-            for (dx, dy) in [(1, 0), (0, 1), (1, 1), (-1, 1)] {
-                let mut line = vec![piece.id];
-                for step in 1..=2 {
-                    if let Some(i) = self.at(Pos {
-                        x: pos.x + step * dx,
-                        y: pos.y + step * dy,
-                    }) && self.pieces[i].owner == owner
+        }
+        let mut lines = Vec::new();
+        for p in &self.pieces {
+            if p.owner == owner
+                && let Some(pos) = p.pos
+            {
+                let i = (pos.y as usize + 1) * 8 + pos.x as usize + 1;
+                for d in [1, 8, 9, 7] {
+                    if let Some(b) = board[i + d]
+                        && let Some(c) = board[i + 2 * d]
                     {
-                        line.push(self.pieces[i].id);
+                        lines.push(vec![p.id, b, c]);
                     }
-                }
-                if line.len() == 3 {
-                    lines.push(line);
                 }
             }
         }

@@ -81,6 +81,23 @@ Only the player taking the turn can win. The winner gets a crowned cat and a
 little celebration; both players can choose **View final quilt** to inspect the
 last position. You can also resign; that gives your partner the win.
 
+## Review a finished game
+
+Choose **Analyze game** on the result screen. Tap the advantage graph or
+choose a decision to see its rank, replay the move, and compare it with
+**Show best move**. Positive scores favor Peach and negative scores favor
+Sage. Suggestions are estimates unless the review shows a forced win.
+Resignation is ungraded. Older games only have the moves saved since
+history recording began.
+
+The review checks promotions, usable reserves and winning replies. It
+distinguishes a missed win from a position where every defense loses.
+
+[Open Move Studio](https://quiltfall-studio.flaredolm5.chatgpt.site/) to
+try other moves in 50 simulated games. [Test a forced win](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=1&decision=51&line=kF4,cC4&pick=cD4),
+[compare the 13 players](https://quiltfall-studio.flaredolm5.chatgpt.site/matchups.html)
+or read the [simulation study](docs/analysis.md).
+
 ## Keep playing
 
 Choose **Play again with your partner** after a game. Your partner accepts on
