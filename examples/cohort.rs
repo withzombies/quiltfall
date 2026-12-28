@@ -12,6 +12,8 @@ mod defense;
 mod positions;
 #[path = "cohort/rescore.rs"]
 mod rescore;
+#[path = "cohort/reserves.rs"]
+mod reserves;
 #[path = "cohort/styles.rs"]
 mod styles;
 use quiltfall::analysis::FEATURES;
@@ -418,6 +420,9 @@ fn main() {
             _ => panic!("usage: cohort positions SEEDS [keep]"),
         };
         return positions::run(args[2].parse().unwrap(), keep);
+    }
+    if args[1] == "reserves" {
+        return reserves::run(args[2].parse().unwrap());
     }
     if args[1] == "mirror" {
         return styles::mirrors(args[2].parse().unwrap());

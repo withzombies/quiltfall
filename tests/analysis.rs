@@ -1,5 +1,5 @@
 use quiltfall::{
-    analysis::{estimate, evaluate, evaluate_with_previous, search},
+    analysis::{estimate, evaluate, evaluate_with_previous, search, search_unassisted},
     game::{Action, GameState, Kind, Phase, Pos},
 };
 
@@ -179,13 +179,85 @@ fn a_threat_is_not_a_forced_win() {
         missed.apply(1, notation("cA2")).unwrap().state.phase,
         Phase::Finished { winner: 1, .. }
     ));
-    let grade = evaluate(&position(44), notation("cC4")).unwrap();
-    assert_eq!(grade.forced, None);
+}
+
+#[test]
+fn pinning_the_cats_to_the_edge_can_force_a_long_win() {
+    let s = position(44);
+    let grade = evaluate(&s, notation("cC4")).unwrap();
+    assert_eq!((grade.forced, grade.forced_in), (Some(0), Some(15)));
+    assert_eq!(grade.played_forced, None);
+    assert_eq!(grade.grade, "Blunder");
     assert_eq!(grade.suggested, notation("cD4"));
     let p = grade.played_replies.unwrap();
     let b = grade.suggested_replies.unwrap();
     assert_eq!((p.legal, p.graduations, p.threats), (54, 1, 6));
     assert_eq!((b.legal, b.graduations, b.threats), (54, 0, 1));
+
+    let defenses = search(&grade.state, 10_000);
+    assert_eq!(defenses.len(), 54);
+    assert!(defenses.iter().all(|m| m.forced == Some(0)));
+    for (code, answer) in [("cC3", "cD3"), ("cE3", "cD4")] {
+        let m = defenses
+            .iter()
+            .find(|m| m.action == notation(code))
+            .unwrap();
+        assert_eq!(m.reply, Some(notation(answer)));
+        assert_eq!(m.plies, Some(14));
+    }
+
+    // Identical attacking cats, different defense. A suggested attack
+    // must be refuted when it leaves an immediate win for the other side.
+    let mut changed = s;
+    changed.pieces[8].pos = Some(Pos { x: 0, y: 0 });
+    changed.pieces[11].pos = Some(Pos { x: 1, y: 0 });
+    let lost = evaluate(&changed, notation("cD4")).unwrap();
+    assert_eq!(lost.played_forced, Some(1));
+    assert_eq!(lost.played_forced_in, Some(2));
+}
+
+#[test]
+fn patterns_find_more_winning_choices_in_a_held_out_game() {
+    // Game 30 was excluded from the training trajectories.
+    let s = played_line(
+        "kF6 kF5 kB5 kD6 kE5 kA1 kB2 kC4 kD3 kC3 kB4 kD4 kD3 kC3 kD4 kB5
+         kC5 kD4 kC2 kE5 kB4 kC5 kD4 kB4 kE5 kD4 kC3 kC2 kB5 kC4 cC3 kB5",
+    );
+    let baseline = search_unassisted(&s, 10_000);
+    let candidates = search(&s, 10_000);
+    for code in ["cC4", "cC2", "cB3", "cC5"] {
+        let a = notation(code);
+        let previous = baseline.iter().find(|m| m.action == a).unwrap();
+        let found = candidates.iter().find(|m| m.action == a).unwrap();
+        assert_eq!(previous.forced, None);
+        assert_eq!((found.forced, found.plies), (Some(0), Some(9)));
+    }
+}
+
+#[test]
+fn the_only_winning_move_survives_every_defense() {
+    let s = position(57);
+    let moves = search(&s, 10_000);
+    assert_eq!(moves.len(), 28);
+    let best = &moves[0];
+    assert_eq!(best.action, notation("cE3"));
+    assert_eq!((best.forced, best.plies), (Some(1), Some(13)));
+    assert!(moves[1..].iter().all(|m| m.forced == Some(0)));
+    assert_eq!(best.result.state.choices().len(), 56);
+}
+
+#[test]
+fn learned_attack_changes_the_top_move_outside_the_replay_library() {
+    // Opening 60 in examples/paired.rs. Both engines reach this same board.
+    let s = played_line(
+        "kF3 kB6 kF6 kE2 kC4 kE6 kB5 kD4 kE5 kD4 kD3 kD2 kE4 kD5
+         kD4 kB4 kD5 kA1 kE2 cD3 cC3 cB5 kB2 kE2 kD3 kC4 kD4 kB3
+         cD3 cE5 kC4 kD4 cE2 kC3 kD3 cC3 cC4 cD4 cD3 cC3 cE4 cD5 cA2",
+    );
+    let review = evaluate(&s, notation("cB2")).unwrap();
+    assert_eq!(review.suggested, notation("cC2"));
+    assert_eq!((review.forced, review.forced_in), (Some(1), Some(11)));
+    assert_eq!(review.state.choices().len(), 30);
 }
 
 #[test]
@@ -244,6 +316,8 @@ fn a_graduation_can_recover_cats_and_disarm_an_opposing_fork() {
     assert_eq!(a.forcing_reply, Some(notation("cC4")));
     assert_eq!(a.suggested, notation("kF4"));
     assert_ne!(a.forced, Some(1));
+    assert_eq!(a.alternatives, 25);
+    assert_eq!(a.rank, 3); // Only F4 and C6 have no proven refutation.
     assert_eq!((pool(&s), pool(&a.state)), (0, 3));
     assert_eq!(
         a.state.pieces[..8]
@@ -269,6 +343,7 @@ fn a_graduation_can_recover_cats_and_disarm_an_opposing_fork() {
     assert_eq!(line.suggested, notation("cD4"));
     assert_eq!((line.loss, line.grade), (0., "Best"));
     assert!(line.winning_choices.contains(&notation("cD3")));
+    assert!(line.winning_choices.contains(&notation("cE5")));
     let played = after_f4.apply(0, notation("cD4")).unwrap().state;
     assert_eq!(pool(&played), 2);
     assert_eq!(played.pieces[13].pos, Some(Pos { x: 1, y: 3 }));

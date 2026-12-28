@@ -1,6 +1,7 @@
 //! Post-game search. See docs/analysis.md for training and score semantics.
 use crate::game::{Action, GameState, Kind, Phase, Transition};
 use std::sync::LazyLock;
+mod formations;
 pub mod layout;
 mod solver;
 mod tactics;
@@ -252,6 +253,17 @@ pub struct Candidate {
 }
 
 pub fn search(s: &GameState, simulations: usize) -> Vec<Candidate> {
+    let mut candidates = search_unassisted(s, simulations);
+    if !candidates.is_empty() {
+        solver::review_formations(s, &mut candidates);
+        order(&mut candidates, s.actor());
+    }
+    candidates
+}
+
+/// Baseline for learning attack patterns and comparing search versions.
+/// Training must not depend on previously learned moves.
+pub fn search_unassisted(s: &GameState, simulations: usize) -> Vec<Candidate> {
     let actor = s.actor();
     let actions = s.choices();
     if actions.is_empty() {

@@ -2,11 +2,16 @@
 //! Example: cargo run --profile study --example proof -- 50 11 kF4 cC4 cD4
 //! The first argument counts recorded placements. The second includes the
 //! last supplied placement. A JSON strategy is written to standard output.
+//! With --check, play the entire supplied line first, then check both sides
+//! for a forced win within the requested number of *further* placements.
 use quiltfall::{
     analysis::winning_action,
     game::{Action, GameState, Kind, Phase, Pos},
 };
 use std::{collections::BTreeMap, env, io};
+
+#[path = "proof/formations.rs"]
+mod formations;
 
 type Policy = BTreeMap<String, (u8, u8, Option<String>)>;
 
@@ -99,19 +104,64 @@ fn verify(s: &GameState, winner: u8, left: u8, policy: &mut Policy) -> (u8, u64)
     (d, leaves)
 }
 
+// At the attacker's next placement, the independent full-width solver can
+// take over. Until then, the defender chooses the placement and each player
+// chooses their own graduation. These decisions can have different owners.
+fn can_force(s: &GameState, winner: u8, left: u8) -> bool {
+    if let Phase::Finished { winner: actual, .. } = s.phase {
+        return actual == winner;
+    }
+    let cost = u8::from(matches!(s.phase, Phase::Placement));
+    if left < cost {
+        return false;
+    }
+    let attack = winner == s.actor();
+    if cost == 1 && attack {
+        return winning_action(s, left).is_some();
+    }
+    for a in s.choices() {
+        let next = s.apply(s.actor(), a).unwrap().state;
+        if can_force(&next, winner, left - cost) == attack {
+            return attack;
+        }
+    }
+    !attack
+}
+
 fn main() {
     let mut args = env::args().skip(1);
-    let number: usize = args.next().expect("recorded move count").parse().unwrap();
+    let first = args.next().expect("recorded count, --sample or --check");
+    if first == "--sample" {
+        return formations::sample();
+    }
+    let check = first == "--check";
+    let number: usize = if check {
+        args.next().expect("recorded move count")
+    } else {
+        first
+    }
+    .parse()
+    .unwrap();
     let limit: u8 = args
         .next()
         .expect("claimed placement bound")
         .parse()
         .unwrap();
-    assert!((1..=15).contains(&limit));
+    assert!((1..=16).contains(&limit));
     let mut moves = include_str!("../tests/fixtures/prevention.game").split_whitespace();
     let mut s = GameState::new(0);
     for _ in 0..number {
         s = play(s, moves.next().expect("beyond the replay"));
+    }
+    if check {
+        for code in args {
+            s = play(s, &code);
+        }
+        for (side, name) in [(0, "Peach"), (1, "Sage")] {
+            let wins = can_force(&s, side, limit);
+            println!("{name} can force a win within {limit} further placements: {wins}");
+        }
+        return;
     }
     let mut line = args.collect::<Vec<_>>();
     let last = line.pop().expect("supply at least one placement");
@@ -120,9 +170,11 @@ fn main() {
     }
     assert!(matches!(s.phase, Phase::Placement));
     let actor = s.actor();
+    let root = key(&s);
     let child = play(s, &last);
     let mut policy = Policy::new();
     let (d, leaves) = verify(&child, actor, limit - 1, &mut policy);
+    policy.insert(root, (actor, d + 1, Some(last.clone())));
     eprintln!(
         "Verified {last} within {} placements, {} initial defenses, {leaves} endings, {} distinct positions",
         d + 1,
@@ -130,4 +182,24 @@ fn main() {
         policy.len()
     );
     serde_json::to_writer(io::stdout().lock(), &policy).unwrap();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_counts_placements_and_changes_sides_after_the_reply() {
+        let before = include_str!("../tests/fixtures/prevention.game")
+            .split_whitespace()
+            .take(50)
+            .fold(GameState::new(0), play);
+        let after = play(before, "kE3");
+        assert!(!can_force(&after, 0, 3));
+        assert!(!can_force(&after, 1, 2));
+        assert!(can_force(&after, 1, 3));
+        let defense = play(after, "cC4");
+        assert!(!can_force(&defense, 1, 1));
+        assert!(can_force(&defense, 1, 2));
+    }
 }

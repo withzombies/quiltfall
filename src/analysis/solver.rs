@@ -202,14 +202,22 @@ struct Entry {
     choice: u8,
 }
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    #[default]
+    Full,
+    Interior,
+    Extension,
+    Formations,
+}
+
 #[derive(Default)]
 struct Solver {
     remaining: usize,
     last: [u8; PROOF_DEPTH as usize + 1],
     graduation: Option<Action>,
     table: Vec<Entry>,
-    selective: bool,
-    extend: bool,
+    mode: Mode,
 }
 
 fn index(b: Board) -> usize {
@@ -256,7 +264,7 @@ impl Solver {
         let entry = self.table[key];
         // During the extension we also reuse shorter proofs for the same
         // player to move. An inconclusive attack never refutes a longer one.
-        let shorter = self.extend
+        let shorter = matches!(self.mode, Mode::Extension | Mode::Formations)
             && entry.won
             && entry.depth < left
             && (left - entry.depth).is_multiple_of(2);
@@ -266,11 +274,19 @@ impl Solver {
         }
         // Try a short finish against each defense first. This keeps an easy
         // reply from consuming the budget needed for the best defense.
-        if self.extend && left >= 7 && left % 2 == 1 && self.prove(board, left - 2)? {
+        if self.mode == Mode::Extension
+            && left >= 7
+            && left % 2 == 1
+            && self.prove(board, left - 2)?
+        {
             self.last[usize::from(left)] = self.last[usize::from(left - 2)];
             return Some(true);
         }
-        let won = self.search(board, left)?;
+        let won = if self.mode == Mode::Formations && left % 2 == 1 {
+            self.attack(board, left)?
+        } else {
+            self.search(board, left)?
+        };
         self.table[key] = Entry {
             board,
             depth: left,
@@ -278,6 +294,33 @@ impl Solver {
             choice: self.last[usize::from(left)],
         };
         Some(won)
+    }
+
+    // Only the attacking player ever uses a learned move. At short range
+    // search every attack too. In both cases finish() still branches on
+    // each graduation and search() tries all legal defenses.
+    fn attack(&mut self, board: Board, left: u8) -> Option<bool> {
+        if self.prove(board, 3)? {
+            self.last[usize::from(left)] = self.last[3];
+            return Some(true);
+        }
+        let us = board.0[0];
+        for &(code, depth) in super::formations::suggestions(us.cats) {
+            let cat = code >= 64;
+            let at = 1u64 << (code & 63);
+            if board.occupied() & at != 0
+                || (cat && !us.can_play_cat())
+                || (!cat && !us.can_play_kitten())
+            {
+                continue;
+            }
+            self.spend()?;
+            if self.finish(board.place(0, at, cat), 0, left.min(depth) - 1)? {
+                self.last[usize::from(left)] = code;
+                return Some(true);
+            }
+        }
+        Some(false)
     }
 
     fn search(&mut self, board: Board, left: u8) -> Option<bool> {
@@ -326,9 +369,9 @@ impl Solver {
                     // Beyond the full-width horizon, try threats and quiet
                     // interior cat moves. Restrict ONLY the attacking side.
                     // Every defender placement and manual option still counts.
-                    if self.selective
+                    if matches!(self.mode, Mode::Interior | Mode::Extension)
                         && actor == 0
-                        && left >= if self.extend { 7 } else { 5 }
+                        && left >= if self.mode == Mode::Extension { 7 } else { 5 }
                         && (!cat || at & INTERIOR == 0)
                         && matches!(turn,Turn::Next(b) if !b.wins_now(0))
                     {
@@ -397,7 +440,9 @@ pub(super) fn solve(s: &GameState, candidates: &mut [Candidate], deep: bool) {
     let mut solver = Solver::default();
     let mut order: Vec<usize> = (0..candidates.len()).collect();
     let count = u8::from(matches!(s.phase, Phase::Placement));
-    solver.selective = deep;
+    if deep {
+        solver.mode = Mode::Interior;
+    }
     for depth in if deep { 7..=MAX_DEPTH } else { 0..=6 } {
         solver.remaining = match depth {
             0..=3 => 150_000,
@@ -501,8 +546,7 @@ fn extend(s: &GameState, candidates: &mut [Candidate]) {
     });
     let mut solver = Solver {
         remaining: 14_000_000,
-        selective: true,
-        extend: true,
+        mode: Mode::Extension,
         ..Default::default()
     };
     // When the other losses all come from a short threat, look for a
@@ -528,6 +572,43 @@ fn extend(s: &GameState, candidates: &mut [Candidate]) {
             let c = &mut candidates[i];
             if c.forced.is_none() && matches!(c.result.state.phase, Phase::Placement) {
                 check(&mut solver, c, 1 - actor, depth, 1);
+            }
+        }
+    }
+}
+
+/// Try familiar attacking formations in otherwise unresolved positions.
+/// Check leading candidates first, reserving work for both players. A hit
+/// proposes moves to search and never supplies a result or a score.
+pub(super) fn review_formations(s: &GameState, candidates: &mut [Candidate]) {
+    let count = u8::from(matches!(s.phase, Phase::Placement));
+    for winner in [s.actor(), 1 - s.actor()] {
+        let mut solver = Solver {
+            remaining: 1_500_000,
+            mode: Mode::Formations,
+            ..Default::default()
+        };
+        for c in &mut *candidates {
+            if solver.remaining == 0 {
+                break;
+            }
+            if c.forced.is_some() {
+                continue;
+            }
+            let p = &c.result.state;
+            let side = Board::from_state(p, winner).0[0];
+            if side.cats.count_ones() < 2 {
+                continue;
+            }
+            let mut depth = PROOF_DEPTH - u8::from(next(p) != winner);
+            loop {
+                check(&mut solver, c, winner, depth, count);
+                // Retain the longer proof if the search for a shorter one
+                // fails or runs out of work.
+                if c.plies != Some(count + depth) || depth <= 3 {
+                    break;
+                }
+                depth -= 2;
             }
         }
     }

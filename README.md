@@ -91,10 +91,13 @@ Resignation is ungraded. Older games only have the moves saved since
 history recording began.
 
 The review checks promotions, usable reserves and winning replies. It
-distinguishes a missed win from a position where every defense loses.
+uses familiar cat formations to try attacks, then checks every legal defense
+and graduation choice before calling a win forced. A missed win and a
+position where every move loses receive different grades.
 
 [Open Move Studio](https://quiltfall-studio.flaredolm5.chatgpt.site/) to
-try other moves in 50 simulated games. [Test a forced win](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=1&decision=51&line=kF4,cC4&pick=cD4),
+try other moves in 52 simulated games. [Defend against D4 at move 45](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=1&decision=45&pick=cD4),
+[test the F4 → C4 → D4 variation](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=1&decision=51&line=kF4,cC4&pick=cD4),
 [compare the 13 players](https://quiltfall-studio.flaredolm5.chatgpt.site/matchups.html)
 or read the [simulation study](docs/analysis.md).
 

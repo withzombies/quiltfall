@@ -12,11 +12,11 @@ const CASES: [(usize, &str); 6] = [
     (41, "kC5 cC5 cD3 cD5"),
     (42, "cC4 cD3 cB6 cB2"),
     (45, "cC4 cD4"),
-    (51, "kE3 kF4"),
+    (51, "kE3 kF4 kC6"),
     (53, "cD4 kD4 cD3 cE5"),
 ];
 
-fn place(code: &str) -> Action {
+pub(super) fn place(code: &str) -> Action {
     let [k, x, y] = *code.as_bytes() else {
         panic!("invalid code")
     };
