@@ -6,6 +6,27 @@ export function poolCounts(snapshot, owner) {
   return counts;
 }
 
+// A graduation can both create an adult and recover existing ones.
+// Count the actual pieces so a returned cat never counts as a promotion.
+export function catSupply(before, after, owner) {
+  const adults = new Map(
+    before.pieces
+      .filter((p) => p.owner === owner && p.kind === "cat")
+      .map((p) => [p.id, p.pos]),
+  );
+  const supply = { promoted: 0, returned: 0, reserve: 0, active: 0 };
+  for (const p of after.pieces) {
+    if (p.owner !== owner || p.kind !== "cat") continue;
+    if (!adults.has(p.id)) supply.promoted++;
+    if (p.pos) supply.active++;
+    else {
+      supply.reserve++;
+      if (adults.get(p.id)) supply.returned++;
+    }
+  }
+  return supply;
+}
+
 export function canPlace(snapshot, kind, x, y) {
   if (!snapshot || snapshot.game.players.length !== 2) return false;
   const { state } = snapshot.game;

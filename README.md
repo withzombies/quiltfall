@@ -96,8 +96,15 @@ and graduation choice before calling a win forced. A missed win and a
 position where every move loses receive different grades.
 
 [Open Move Studio](https://quiltfall-studio.flaredolm5.chatgpt.site/) to
-try other moves in 52 simulated games. [Defend against D4 at move 45](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=1&decision=45&pick=cD4),
+try other moves in 64 simulated games. [Defend against D4 at move 45](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=1&decision=45&pick=cD4),
+[see how Sage can prevent F4 on move 50](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=1&decision=50&pick=cC1),
+[compare C6 and F4 against the same B5 reply](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=1&decision=51&line=kC6,cB5&pick=kF4),
+[try any of the 27 defenses against F4](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=1&decision=51&line=kF4&try=c),
 [test the F4 → C4 → D4 variation](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=1&decision=51&line=kF4,cC4&pick=cD4),
+[compare two ways to separate Peach’s cats](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=58&decision=48),
+[test two winning moves](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=61&decision=34),
+[find when all 29 defenses lose](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=63&decision=23),
+[test a promotion against a counterattack](https://quiltfall-studio.flaredolm5.chatgpt.site/?game=64&decision=50&line=kE2&pick=cD4),
 [compare the 13 players](https://quiltfall-studio.flaredolm5.chatgpt.site/matchups.html)
 or read the [simulation study](docs/analysis.md).
 

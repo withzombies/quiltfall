@@ -1,0 +1,49 @@
+12 kA4 kD4 kE3 kD5 kC4 kD3 kC6 kE2 kD3 kC4 kD5 kD4 kD3 kD4 kF2 kD3 kD3 kE5 kD5 kC4 cE4 kE5 kD4 cD3 cC3 cE2 kB4 cE5 cD3 cD6 cE2 cD3 cE5 cD4 cD3
+10 kF6 kB1 kE2 kF1 kB2 kC3 kE2 kD3 kF4 kE2 kD3 kB2 kC4 kB1 kB5 kB4 kC4 kB3 kE2 kC5 kD4 kD3 cB5 kE2 kD3 kB3 cC3 kD6 cC2 kF3 cB2 kF4 cE2 cC3 cF3 cD2 cC5
+12 kF6 kB1 kE2 kF1 kB2 kC3 kE2 kD3 kF4 kE2 kD3 kB2 kC4 kB1 kB5 kB4 kC4 kB3 kE2 kC5 kD4 kD3 cB5 kE2 kD3 kB3 cC3 kD6 cC2 kF3 cB2 kF4 cE2 cC3 cF3 cD2 cC5 cA2 cB5 kC3 cE6
+10 kF6 kB1 kE2 kF1 kB2 kC3 kE2 kD3 kF4 kE2 kD3 kB2 kC4 kB1 kB5 kB4 kC4 kB3 kE2 kC5 kD4 kD3 cB5 kE2 kD3 kB3 cC3 kD6 cC2 kF3 cB2 kF4 cE2 cC3 cF3 cD2 cC5 cA2 cB5 kC3 cE6 cB4 cD3 cC6 cB2
+10 kB3 kB2 kD3 kF4 kE3 kC4 kC3 kD3 kC2 kC3 kD4 kD3 kC2 kC3 kD3 kC3 kD3 kD4 cE4 kA3 cB3 kE6 cF5
+10 kF6 kF5 kB5 kD6 kE5 kA1 kB2 kC4 kD3 kC3 kB4 kD4 kD3 kC3 kD4 kB5 kC5 kD4 kC2 kE5 kB4 kC5 kD4 kB4 kE5 kD4 kC3 kC2 kB5 kC4 cC3 kB5 kC4 kE4 cB2 cC3 cB6 kD4 cD2
+14 kA2 kF6 kB3 kA2 kB5 kD2 kB2 kC4 kE5 kD4 kD3 kE5 kC4 kE3 kD4 kC3 kD4 kB6 kC3 kC3 g10 kB3 kC3 kE5 kD4 kC2 kB4 kC5 kA4 cE4 kE2 kD2 cB1 kE2 kC4 cF1 cC5 kD3 cE5 kC3 cB5 cD4 cE2 kC2 cA4
+10 kD1 kB1 kA3 kE4 kA6 kC4 kD3 kC3 kE4 kD3 kC4 kC3 kE3 kD4 kC3 g4 kC1 cD4 g0 cC3 cD4 g1 cE3 kC6
+18 kE4 kA6 kE6 kA5 kE1 kD5 kD4 kE2 kB4 kC4 kD3 kE4 kC5 kB3 kD3 kB2 kB6 kB5 kD5 kB1 cC4 cC3 cD3 kC4 cB6 cC3 kC4 cD4 kC5 kC4 kA6 kB4 cB3 kC2 kE5 kD3 kD4 cC4 cC3 cB2 kE2 cE3 cE4 cD3 cD4 cC5
+10 kC3 kD4 kC4 kC3 kD3 kD4 kC4 kD3 kB4 kA3 kB3 kC2 kD3 kC1 kC2 kD3 kC1 kB5 kC4 kE5 kB5 kF1 cC4 kB5 kB4 kC3 cC5 cD3 cC4 kE2 kB3 kC3 cC5 cB4 cC2
+10 kC3 kD4 kC4 kC3 kD3 kD4 kC4 kD3 kB4 kA3 kB3 kC2 kD3 kC1 kC2 kD3 kC1 kB5 kC4 kE5 kB5 kF1 cC4 kB5 kB4 kC3 cC5 cD3 cC4 kE2 kB3 kC3 cC5 cB4 cD3
+12 kD3 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kB2 kC3 kD4 kE3 kD3 kD4 kE2 kD3 kC1 kE2 kD3 kA5 kB4 kD4 cE2 kC3 cC4 kB2 kC3 cD3 cB2 kC4 cA6 cC5 cD4
+12 kD3 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kB2 kC3 kD4 kE3 kD3 kD4 kE2 kD3 kC1 kE2 kD3 kA5 kB4 kD4 cE2 kC3 cC4 kB2 kC3 cD3 cB2 kC4 cA6 cC5 cE4
+12 kD3 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kB2 kC3 kD4 kE3 kD3 kD4 kE2 kD3 kC1 kE2 kD3 kA5 kB4 kD4 cE2 kC3 cC4 kB2 kC3 cD3 cB2 kC4 cA6 cC5 cE5
+12 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kD2 kE3 kD3 kC2 kC3 kD4 kD2 kC3 kD4 kD2 kC3 kC4 kD6 cA2 kE2 kB1 cF1 kC3 cE5 kC4 cB2 kC5 cA1
+12 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kD2 kE3 kD3 kC2 kC3 kD4 kD2 kC3 kD4 kD2 kC3 kC4 kD6 cA2 kE2 kB1 cF1 kC3 cE5 kC4 cB2 kC5 cB3
+12 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kD2 kE3 kD3 kC2 kC3 kD4 kD2 kC3 kD4 kD2 kC3 kC4 kD6 cA2 kE2 kB1 cF1 kC3 cE5 kC4 cB2 kC5 cB4
+12 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kD2 kE3 kD3 kC2 kC3 kD4 kD2 kC3 kD4 kD2 kC3 kC4 kD6 cA2 kE2 kB1 cF1 kC3 cE5 kC4 cB2 kC5 cB5
+12 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kD2 kE3 kD3 kC2 kC3 kD4 kD2 kC3 kD4 kD2 kC3 kC4 kD6 cA2 kE2 kB1 cF1 kC3 cE5 kC4 cB2 kC5 cC2
+12 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kD2 kE3 kD3 kC2 kC3 kD4 kD2 kC3 kD4 kD2 kC3 kC4 kD6 cA2 kE2 kB1 cF1 kC3 cE5 kC4 cB2 kC5 cC4
+12 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kD2 kE3 kD3 kC2 kC3 kD4 kD2 kC3 kD4 kD2 kC3 kC4 kD6 cA2 kE2 kB1 cF1 kC3 cE5 kC4 cB2 kC5 cD4
+12 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kD2 kE3 kD3 kC2 kC3 kD4 kD2 kC3 kD4 kD2 kC3 kC4 kD6 cA2 kE2 kB1 cF1 kC3 cE5 kC4 cB2 kC5 cE2
+12 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kD2 kE3 kD3 kC2 kC3 kD4 kD2 kC3 kD4 kD2 kC3 kC4 kD6 cA2 kE2 kB1 cF1 kC3 cE5 kC4 cB2 kC5 cE3
+12 kC4 kD4 kD3 kC3 kC4 kD4 kC3 kE4 kD2 kE3 kD3 kC2 kC3 kD4 kD2 kC3 kD4 kD2 kC3 kC4 kD6 cA2 kE2 kB1 cF1 kC3 cE5 kC4 cB2 kC5 cF6
+12 kF6 kB1 kE2 kF1 kB2 kC3 kE2 kD3 kF4 kE2 kD3 kB2 kC4 kB1 kB5 kB4 kC4 kB3 kE2 kC5 kD4 kD3 cB5 kE2 kD3 kB3 cC3 kD6 cC2 kF3 cB2 kF4 cE3
+8 kF6 kB1 kE2 kF1 kB2 kC3 kE2 kD3 kF4 kE2 kD3 kB2 kC4 kB1 kB5 kB4 kC4 kB3 kE2 kC5 kD4 kD3 cB5 kE2 kD3 kB3 cC3 kD6 cC2 kF3 cB2 kF4 cE2 cC3 cF2
+8 kF6 kB1 kE2 kF1 kB2 kC3 kE2 kD3 kF4 kE2 kD3 kB2 kC4 kB1 kB5 kB4 kC4 kB3 kE2 kC5 kD4 kD3 cB5 kE2 kD3 kB3 cC3 kD6 cC2 kF3 cB2 kF4 cE2 cC3 cF3 cD2 cC5 cA2 cD3
+10 kF6 kB1 kE2 kF1 kB2 kC3 kE2 kD3 kF4 kE2 kD3 kB2 kC4 kB1 kB5 kB4 kC4 kB3 kE2 kC5 kD4 kD3 cB5 kE2 kD3 kB3 cC3 kD6 cC2 kF3 cB2 kF4 cE2 cC3 cF3 cD2 cC5 cA2 cB5 kC3 cE6 cB4 cC3
+10 kF6 kB1 kE2 kF1 kB2 kC3 kE2 kD3 kF4 kE2 kD3 kB2 kC4 kB1 kB5 kB4 kC4 kB3 kE2 kC5 kD4 kD3 cB5 kE2 kD3 kB3 cC3 kD6 cC2 kF3 cB2 kF4 cE2 cC3 cF3 cD2 cC5 cA2 cB5 kC3 cE6 cB4 cE3
+8 kB6 kE5 kB2 kA2 kB2 kA1 kB4 kC5 kD4 kC4 kE5 kD4 kC5 kD4 kD3 kB5 kC4 kD3 kB2 kE1 kE2 kD3 kD5 kE2 kC3 kE5 kB3 kC3 cC4 kB2 kD3 kE4 kD4 kC4 g11 kB5 cD5 kE5 kE4 kC3 kC4 cD4 kD5 kC4 kD3 g13 cD5 cC4 cE3 cD5 cC4 kD1 g8.14.15 cE2 cD3 cD4 cE4 cD4
+8 kF6 kF5 kB5 kD6 kE5 kA1 kB2 kC4 kD3 kC3 kB4 kD4 kD3 kC3 kD4 kB5 kC5 kD4 kC2 kE5 kB4 kC5 kD4 kB4 kE5 kD4 kC3 kC2 kB5 kC4 cC3 kB5 kC4 kE4 cB2 cC3 cB6 kD4 cD2 cD3 cC1
+8 kF6 kF5 kB5 kD6 kE5 kA1 kB2 kC4 kD3 kC3 kB4 kD4 kD3 kC3 kD4 kB5 kC5 kD4 kC2 kE5 kB4 kC5 kD4 kB4 kE5 kD4 kC3 kC2 kB5 kC4 cC3 kB5 kC4 kE4 cB2 cC3 cB6 kD4 cD2 cD3 cE1
+8 kA6 kE6 kE5 kE4 kA1 kD6 kD5 kD4 kE3 kB4 kC4 kB6 kB5 kD4 kC3 kD4 kC3 kD2 kE4 kC5 kD3 kB5 kF4 kE3 kC4 kC3 cE5 kB2 cF6
+10 kA6 kE6 kE5 kE4 kA1 kD6 kD5 kD4 kE3 kB4 kC4 kB6 kB5 kD4 kC3 kD4 kC3 kD2 kE4 kC5 kD3 kB5 kF4 kE3 kC4 kC3 cE5 kB2 kD2 kC3 cF6
+8 kA1 kD2 kE6 kD3 kD6 kA4 kC6 kD5 kD4 kD3 kC5 cD4 kE4 kE5 kE4 kD3 kC4 cE4 kF4 cC5
+8 kA1 kD2 kE6 kD3 kD6 kA4 kC6 kD5 kD4 kD3 kC5 cD4 kE4 kE5 kE4 kD3 kC4 cE4 kF4 kC2
+8 kA1 kD2 kE6 kD3 kD6 kA4 kC6 kD5 kD4 kD3 kC5 cD4 kE4 kE5 kE4 kD3 kC4 cE4 kF4 kC5
+8 kA1 kD2 kE6 kD3 kD6 kA4 kC6 kD5 kD4 kD3 kC5 cD4 kE4 kE5 kE4 kD3 kC4 cE4 kF4 kC6
+10 kC3 kD6 kE2 kF3 kA1 kF2 kE5 kD3 kE3 kD4 kD3 kC2 kC4 kC3 kD2 kE2 kD2 kB5 kE1 kD4 kC4 kE5 cB2 kB3 cC4 kF2 cF4 kE4 kC3 kF5 g8 kE5 cA2 kD6 kB3 cE3 cD3 cC4 cE4 cA4
+10 kC3 kD6 kE2 kF3 kA1 kF2 kE5 kD3 kE3 kD4 kD3 kC2 kC4 kC3 kD2 kE2 kD2 kB5 kE1 kD4 kC4 kE5 cB2 kB3 cC4 kF2 cF4 kE4 kC3 kF5 g8 kE5 cA2 kD6 kB3 cE3 cD3 cC4 cE4 cC1
+10 kC3 kD6 kE2 kF3 kA1 kF2 kE5 kD3 kE3 kD4 kD3 kC2 kC4 kC3 kD2 kE2 kD2 kB5 kE1 kD4 kC4 kE5 cB2 kB3 cC4 kF2 cF4 kE4 kC3 kF5 g8 kE5 cA2 kD6 kB3 cE3 cD3 cC4 cE4 cC2
+10 kC3 kD6 kE2 kF3 kA1 kF2 kE5 kD3 kE3 kD4 kD3 kC2 kC4 kC3 kD2 kE2 kD2 kB5 kE1 kD4 kC4 kE5 cB2 kB3 cC4 kF2 cF4 kE4 kC3 kF5 g8 kE5 cA2 kD6 kB3 cE3 cD3 cC4 cE4 cC3
+10 kC3 kD6 kE2 kF3 kA1 kF2 kE5 kD3 kE3 kD4 kD3 kC2 kC4 kC3 kD2 kE2 kD2 kB5 kE1 kD4 kC4 kE5 cB2 kB3 cC4 kF2 cF4 kE4 kC3 kF5 g8 kE5 cA2 kD6 kB3 cE3 cD3 cC4 cE4 cC6
+10 kC3 kD6 kE2 kF3 kA1 kF2 kE5 kD3 kE3 kD4 kD3 kC2 kC4 kC3 kD2 kE2 kD2 kB5 kE1 kD4 kC4 kE5 cB2 kB3 cC4 kF2 cF4 kE4 kC3 kF5 g8 kE5 cA2 kD6 kB3 cE3 cD3 cC4 cE4 cD4
+10 kF3 kE3 kF4 kB2 kF3 kA3 kB2 kE4 kD3 kC3 kC2 kD4 kC5 kC3 kE4 kD4 kB3 kC3 kD3 kB4 kC3 kB3 kD4 g1.5.6 kD3 cE5 cD4 kD3 cE3 cD3 cE5 kD4 kC3 cD4
+14 kF6 kC2 kE6 kF1 kD1 kB6 kC3 kD2 kD3 kC4 kC2 kD2 kD4 kC4 kB3 kC2 kC5 kD3 kD4 kB3 kB4 kB3 kB4 cE3
+14 kF6 kD2 kE1 kB1 kC2 kD5 kC4 kC3 kD5 kD4 kB3 kC4 kD3 kD2 kC3 kE6 kE2 kD2 kE5 kE1 kE2 kD5 kD1 kE5 kD3 kD5 kC2 kC3 cC4 kD4 cD3 cE2 cD4 kD2 kC3 cC4 cD2 cD3 cC5 kC6 cF3 g5 cC4 cE1 g1 cD2 cD4 cE5 kD4
+12 kC3 kC4 kD4 kD3 kC3 kE4 kD3 kC2 kD3 kD5 kB2 kB3 kC3 kE2 kB4 kC3 kD3 kE3 kD3 kB5 kE3 kA6 kB5 kD4 kE4 kD2 kE3 kF5 kE2 kD4 cC3 kD5 kD2 kE3 kA1 cC4 kB4 kC5 cD4 cB3 kC5 cC4 cB3 cA5 cC4 kD5 cF5 cC3 cB4 cD3 kF4
+14 kC3 kC4 kD4 kD3 kC3 kE4 kD3 kC2 kD3 kD5 kB2 kB3 kC3 kE2 kB4 kC3 kD3 kE3 kD3 kB5 kE3 kA6 kB5 kD4 kE4 kD2 kE3 kF5 kE2 kD4 cC3 kD5 kD2 kE3 kA1 cC4 kB4 kC5 cD4 cB3 kC5 cC4 cB3 cA5 cC4 kD5 cF5 cC3 cB4

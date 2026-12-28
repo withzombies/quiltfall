@@ -1,5 +1,6 @@
 //! Bounded win proofs. The target is always side 0. Count placements, not
 //! manual choices. An exhausted search returns None, never a win or a loss.
+pub mod study;
 use super::Candidate;
 use super::tactics::{AXES, QUILT, line};
 use crate::game::{Action, GameState, Kind, Phase};
@@ -26,6 +27,9 @@ fn take(bits: &mut u64) -> u64 {
 }
 
 impl Side {
+    fn before_promotion(self) -> bool {
+        self.cats == 0 && (2..5).contains(&self.adults) && self.all.count_ones() >= 2
+    }
     fn can_play_cat(self) -> bool {
         self.cats.count_ones() < u32::from(self.adults)
     }
@@ -77,6 +81,45 @@ impl Board {
         }
         board
     }
+    fn responses(self) -> impl Iterator<Item = (u8, u8)> {
+        let [us, them] = self.0;
+        super::formations::responses(us.cats, [us.all ^ us.cats, them.cats, them.all ^ them.cats])
+    }
+
+    // A second graduation can create a winning reserve without leaving
+    // any adult on the quilt. Try those placements, including kittens.
+    fn promotions(self) -> impl Iterator<Item = (u8, u8)> {
+        let us = self.0[0];
+        [false, true].into_iter().flat_map(move |cat| {
+            let available = if cat {
+                us.can_play_cat()
+            } else {
+                us.can_play_kitten()
+            };
+            let mut empty = if available {
+                QUILT & !self.occupied()
+            } else {
+                0
+            };
+            std::iter::from_fn(move || {
+                while empty != 0 {
+                    let at = take(&mut empty);
+                    if let Turn::Next(b) = self.place(0, at, cat)
+                        && b.0[0].adults >= 5
+                        && b.0[0].cats == 0
+                        && b.0[1].adults == 0
+                    {
+                        return Some((
+                            at.trailing_zeros() as u8 + 64 * u8::from(cat),
+                            PROMOTION_DEPTH,
+                        ));
+                    }
+                }
+                None
+            })
+        })
+    }
+
     fn occupied(self) -> u64 {
         self.0[0].all | self.0[1].all
     }
@@ -147,7 +190,7 @@ impl Board {
         if count < 2 {
             return false;
         }
-        let present = line(us.cats);
+        let present = count >= 3 && line(us.cats);
         if present && us.can_play_kitten() {
             return true;
         }
@@ -160,11 +203,25 @@ impl Board {
         if (count == 7 || present) && empty & !near != 0 {
             return true;
         }
+        let mut aligned = 0;
         for d in AXES {
             let pair = us.cats & (us.cats >> d);
             if ((pair >> d) | (pair << (2 * d))) & empty != 0 {
                 return true;
             }
+            // Placing in a gap works only if both adults are blocked.
+            let gap = (us.cats << d) & (us.cats >> d) & empty;
+            if gap & (occupied << (2 * d)) & (occupied >> (2 * d)) != 0 {
+                return true;
+            }
+            aligned |= pair | gap;
+        }
+        // A line containing the placement needs one of the two patterns
+        // above. Otherwise either two cats stayed in place, or two nudged
+        // cats became the endpoints. In the latter case they started next
+        // to each other, since each nudge doubles its offset from the move.
+        if count == 2 || (count < 7 && aligned == 0) {
+            return false;
         }
         while near != 0 {
             let at = take(&mut near);
@@ -192,7 +249,11 @@ const CAPACITY: usize = 1 << 15;
 const CENTER: u64 = 0x0000_0018_1800_0000;
 const INTERIOR: u64 = 0x0000_3c3c_3c3c_0000;
 const MAX_DEPTH: u8 = 11;
-pub(super) const PROOF_DEPTH: u8 = 15;
+const FORMATION_DEPTH: u8 = 15;
+// A graduation plus a first-cat attack. Longer examples can include a
+// forcing reply even before one side's last cat is available.
+const PROMOTION_DEPTH: u8 = 17;
+pub(super) const PROOF_DEPTH: u8 = 21;
 
 #[derive(Clone, Copy, Default)]
 struct Entry {
@@ -209,6 +270,8 @@ enum Mode {
     Interior,
     Extension,
     Formations,
+    Responses,
+    Study,
 }
 
 // When a later search loses a previously proved strategy, replay the
@@ -222,6 +285,14 @@ pub(super) struct Trace<'a> {
 }
 
 impl Trace<'_> {
+    pub(super) fn record_move(&self, state: &GameState, winning: &Candidate) {
+        // A winning move discovered by looking at the other player's
+        // whole turn has no corresponding single-solver placement event.
+        if self.at == state && winning.plies.is_some_and(|d| d <= self.bound) {
+            let _ = self.choice.set(winning.action.clone());
+        }
+    }
+
     fn placement(&self, board: Board, depth: u8, code: u8) {
         if depth <= self.bound && self.board == board && matches!(self.at.phase, Phase::Placement) {
             let _ = self.choice.set(decode(code));
@@ -260,14 +331,18 @@ pub(crate) fn confirm(root: &GameState, winner: u8, depth: u8) -> bool {
     depth <= PROOF_DEPTH && verify(root, winner, depth, None)
 }
 
+fn verification_mode(depth: u8) -> Mode {
+    if depth <= 9 {
+        Mode::Full
+    } else {
+        Mode::Extension
+    }
+}
+
 fn verify(root: &GameState, winner: u8, depth: u8, trace: Option<&Trace>) -> bool {
     let mut solver = Solver {
         remaining: 6_000_000,
-        mode: if depth <= 9 {
-            Mode::Full
-        } else {
-            Mode::Extension
-        },
+        mode: verification_mode(depth),
         trace,
         ..Default::default()
     };
@@ -295,7 +370,7 @@ pub(crate) fn recover(
     if let Some(depth) = focused_depth {
         verify(origin, at.actor(), depth, Some(&trace));
     } else {
-        super::ranked(origin, 10_000, true, Some(&trace));
+        super::review(origin, 10_000, Some(&trace), super::EXTRA_DECISIONS);
     }
     trace.choice.into_inner()
 }
@@ -310,10 +385,10 @@ struct Solver<'a> {
     mode: Mode,
 }
 
-fn index(b: Board) -> usize {
+fn index(b: Board, capacity: usize) -> usize {
     let [a, c] = b.0;
     let k = a.all ^ a.cats.rotate_left(11) ^ c.all.rotate_left(27) ^ c.cats.rotate_left(45);
-    (k.wrapping_mul(0x9e3779b97f4a7c15) >> (64 - CAPACITY.trailing_zeros())) as usize
+    (k.wrapping_mul(0x9e3779b97f4a7c15) >> (64 - capacity.trailing_zeros())) as usize
 }
 
 impl Solver<'_> {
@@ -353,17 +428,33 @@ impl Solver<'_> {
             return self.search(board, left);
         }
         if self.table.is_empty() {
-            self.table.resize(CAPACITY, Entry::default())
+            let capacity = if self.mode == Mode::Study {
+                1 << 19
+            } else if self.remaining >= 100_000_000 && self.mode == Mode::Responses {
+                // Reuse more positions during long reserve attacks. Ordinary
+                // reviews use the small table, including on mobile.
+                1 << 18
+            } else {
+                CAPACITY
+            };
+            self.table.resize(capacity, Entry::default())
         }
-        let key = index(board);
+        let key = index(board, self.table.len());
         let entry = self.table[key];
         // During the extension we also reuse shorter proofs for the same
         // player to move. An inconclusive attack never refutes a longer one.
-        let shorter = matches!(self.mode, Mode::Extension | Mode::Formations)
-            && entry.won
+        let shorter = matches!(
+            self.mode,
+            Mode::Extension | Mode::Formations | Mode::Responses | Mode::Study
+        ) && entry.won
             && entry.depth < left
             && (left - entry.depth).is_multiple_of(2);
-        if (entry.depth == left || shorter) && entry.board == board {
+        // Only full-width studies can rule out a shorter attack this way.
+        let longer = self.mode == Mode::Study
+            && !entry.won
+            && entry.depth > left
+            && (entry.depth - left).is_multiple_of(2);
+        if (entry.depth == left || shorter || longer) && entry.board == board {
             self.last[usize::from(left)] = entry.choice;
             return Some(entry.won);
         }
@@ -377,17 +468,19 @@ impl Solver<'_> {
             self.last[usize::from(left)] = self.last[usize::from(left - 2)];
             return Some(true);
         }
-        let won = if self.mode == Mode::Formations && left % 2 == 1 {
+        let won = if matches!(self.mode, Mode::Formations | Mode::Responses) && left % 2 == 1 {
             self.attack(board, left)?
         } else {
             self.search(board, left)?
         };
-        self.table[key] = Entry {
-            board,
-            depth: left,
-            won,
-            choice: self.last[usize::from(left)],
-        };
+        if self.mode != Mode::Study || self.table[key].depth <= left.max(6) {
+            self.table[key] = Entry {
+                board,
+                depth: left,
+                won,
+                choice: self.last[usize::from(left)],
+            };
+        }
         Some(won)
     }
 
@@ -399,8 +492,32 @@ impl Solver<'_> {
             self.last[usize::from(left)] = self.last[3];
             return Some(true);
         }
+        if self.mode == Mode::Responses {
+            if board.0[0].cats == 0 && board.0[0].adults < 5 {
+                return if left == PROMOTION_DEPTH
+                    && board.0[0].before_promotion()
+                    && board.0[1].adults == 0
+                {
+                    self.try_attacks(board, left, board.promotions())
+                } else {
+                    Some(false)
+                };
+            }
+            self.try_attacks(board, left, board.responses())
+        } else {
+            let hints = super::formations::suggestions(board.0[0].cats);
+            self.try_attacks(board, left, hints.iter().copied())
+        }
+    }
+
+    fn try_attacks(
+        &mut self,
+        board: Board,
+        left: u8,
+        moves: impl Iterator<Item = (u8, u8)>,
+    ) -> Option<bool> {
         let us = board.0[0];
-        for &(code, depth) in super::formations::suggestions(us.cats) {
+        for (code, depth) in moves {
             let cat = code >= 64;
             let at = 1u64 << (code & 63);
             if board.occupied() & at != 0
@@ -431,6 +548,9 @@ impl Solver<'_> {
         let side = board.0[actor];
         if left >= 3 && board.wins_now(actor) {
             return Some(actor == 0);
+        }
+        if left >= 6 && self.mode == Mode::Study {
+            return self.ordered(board, actor, left);
         }
         let empty = QUILT & !board.occupied();
         let near = neighbors(board.0[0].cats);
@@ -704,10 +824,17 @@ pub(super) fn review_formations(
     trace: Option<&Trace>,
 ) {
     let count = u8::from(matches!(s.phase, Phase::Placement));
+    // Check long attacks both on the move being graded and as replies.
+    // An unrelated move cannot borrow the depth of a different attack.
+    let root = if count == 1 {
+        super::formations::suggestions(Board::from_state(s, s.actor()).0[0].cats)
+    } else {
+        &[]
+    };
     for winner in [s.actor(), 1 - s.actor()] {
         let mut solver = Solver {
             trace,
-            remaining: 1_500_000,
+            remaining: 4_000_000,
             mode: Mode::Formations,
             ..Default::default()
         };
@@ -723,7 +850,14 @@ pub(super) fn review_formations(
             if side.cats.count_ones() < 2 {
                 continue;
             }
-            let mut depth = PROOF_DEPTH - u8::from(next(p) != winner);
+            let attacks_next = next(p) == winner;
+            let hint = if attacks_next {
+                super::formations::suggestions(side.cats).first()
+            } else {
+                root.iter().find(|&&(code, _)| decode(code) == c.action)
+            };
+            let limit = hint.map_or(FORMATION_DEPTH, |&(_, d)| d.max(FORMATION_DEPTH));
+            let mut depth = limit - u8::from(!attacks_next);
             loop {
                 check(&mut solver, c, winner, depth, count);
                 // Retain the longer proof if the search for a shorter one
@@ -737,6 +871,14 @@ pub(super) fn review_formations(
     }
 }
 
+fn last_defenses(candidates: &[Candidate], attacker: u8) -> bool {
+    let refuted = candidates
+        .iter()
+        .filter(|c| c.forced == Some(attacker))
+        .count();
+    refuted * 10 >= 9 * candidates.len()
+}
+
 // A deeper proof can depend on one quiet move at the edge. When the same
 // position becomes the root, center-first ordering can exhaust the budget
 // before reaching it. Retry in score order with no pruning on either side.
@@ -747,11 +889,10 @@ pub(super) fn review_tactics(s: &GameState, candidates: &mut [Candidate], trace:
     }
     let actor = s.actor();
     let us = Board::from_state(s, actor).0[0];
-    let remaining = candidates.iter().filter(|c| c.forced.is_none()).count();
-    let last_defenses =
-        remaining * 10 <= candidates.len() && !candidates.iter().any(|c| c.forced == Some(actor));
+    // Finding a counterattack does not make the other moves safe. Finish
+    // checking the last few defenses even if one move already wins.
     for (winner, depth, retry) in [
-        (1 - actor, 9, last_defenses),
+        (1 - actor, 9, last_defenses(candidates, 1 - actor)),
         (actor, 8, us.cats.count_ones() >= 4 && us.can_play_cat()),
     ] {
         if !retry {
@@ -766,17 +907,400 @@ pub(super) fn review_tactics(s: &GameState, candidates: &mut [Candidate], trace:
             if solver.remaining == 0 {
                 break;
             }
-            if c.forced.is_none() {
+            // A learned attack may win much later than a quiet move
+            // this full-width pass can see. Keep the tighter deadline.
+            if c.forced.is_none()
+                || (c.forced == Some(winner) && c.plies.is_some_and(|n| n > depth + 1))
+            {
                 check(&mut solver, c, winner, depth, 1);
             }
         }
     }
 }
 
+// A promising defense can lose just as surely as the recorded move. When
+// we find a long losing line, try responses learned by checking whole sets
+// of defenses. Keep this budget separate so the extra suggestions cannot
+// displace a proof from the main search.
+pub(super) fn review_defenses(s: &GameState, candidates: &mut [Candidate], trace: Option<&Trace>) {
+    let attacker = 1 - s.actor();
+    if !matches!(s.phase, Phase::Placement) {
+        return;
+    }
+    let longest = candidates
+        .iter()
+        .filter(|c| c.forced == Some(attacker))
+        .filter_map(|c| c.plies)
+        .max()
+        .unwrap_or(0);
+    // A large reserve can support an attack even if the last active
+    // adult was just pushed to the edge. Try the long hints directly.
+    let attacking_side = Board::from_state(s, attacker).0[0];
+    if longest < 6 && attacking_side.adults < 5 {
+        return;
+    }
+    let mut solver = Solver {
+        mode: Mode::Responses,
+        trace,
+        remaining: 18_000_000,
+        ..Default::default()
+    };
+    let mut extended = false;
+    // Check unresolved moves before looking for quicker refutations.
+    for status in [None, Some(attacker)] {
+        for c in &mut *candidates {
+            if solver.remaining == 0 {
+                return;
+            }
+            if c.forced != status || c.plies.is_some_and(|n| n <= 6) {
+                continue;
+            }
+            let p = &c.result.state;
+            let depth = if matches!(p.phase, Phase::Graduation { .. }) {
+                // The pending choice changes the cats that will be on the
+                // quilt. Resolve it before looking up a suggested attack.
+                longest.saturating_sub(1).max(7)
+            } else {
+                let board = Board::from_state(p, attacker);
+                if board.0[0].cats == 0 && attacking_side.cats == 0 {
+                    continue;
+                }
+                let Some((_, depth)) = board.responses().next() else {
+                    continue;
+                };
+                depth
+            };
+            if !extended && longest < 6 && depth < 11 {
+                continue;
+            }
+            // A longer training example must not hide a quicker attack.
+            // The opponent gets one fewer turn on this second attempt.
+            let bound = c.plies.map_or(depth, |n| depth.min(n - 3));
+            if status.is_none() && bound > 11 {
+                check(&mut solver, c, attacker, 11, 1);
+                if c.forced.is_some() {
+                    continue;
+                }
+            }
+            check(&mut solver, c, attacker, bound, 1);
+            // When a leading defense survives eleven placements and then
+            // fails, give the alternatives a chance to meet the longer
+            // deadline. Only extend once and only for a verified threat.
+            if status.is_none() && bound > 11 && !extended && c.forced.is_some() {
+                solver.remaining += 90_000_000;
+                extended = true;
+            }
+        }
+    }
+}
+
+// A forced win provides a deadline for checking the other choices. Try
+// learned replies first, then spend an independent budget looking for new
+// attacks. Keep the original winner first when another move ties its bound.
+pub(super) fn review_alternatives(
+    s: &GameState,
+    candidates: &mut [Candidate],
+    trace: Option<&Trace>,
+) {
+    let actor = s.actor();
+    let Some(limit) = candidates
+        .first()
+        .filter(|c| c.forced == Some(actor))
+        .and_then(|c| c.plies)
+    else {
+        return;
+    };
+    let cost = u8::from(matches!(s.phase, Phase::Placement));
+    let depth = limit - cost;
+    if depth <= 6 || !candidates.iter().any(|c| c.forced.is_none()) {
+        return;
+    }
+    for (mode, remaining) in [
+        (Mode::Responses, 20_000_000),
+        (verification_mode(depth), 6_000_000),
+    ] {
+        let mut solver = Solver {
+            mode,
+            remaining,
+            trace,
+            ..Default::default()
+        };
+        for c in &mut *candidates {
+            if solver.remaining == 0 {
+                break;
+            }
+            if c.forced.is_none() {
+                check(&mut solver, c, actor, depth, cost);
+            }
+        }
+    }
+    super::order(candidates, actor);
+}
+
+// The selective passes can miss an attack that starts with every cat in
+// reserve, or with a quiet move near the edge. Check the leading defenses
+// in score order, allowing every reply for seven more placements. Give
+// positions with three adult cats available (on or off the board) more
+// time. Even with fewer adults the opponent may promote during the line.
+pub(super) fn review_replies(s: &GameState, candidates: &mut [Candidate], trace: Option<&Trace>) {
+    if !matches!(s.phase, Phase::Placement) {
+        return;
+    }
+    let actor = s.actor();
+    let attacker = 1 - actor;
+    let [us, them] = Board::from_state(s, actor).0;
+    let budget = if them.adults >= 3 {
+        12_000_000
+    } else {
+        800_000
+    };
+    // Once an eight-placement loss is visible, check the surviving
+    // defenses one turn further. Select only attacking ideas on the
+    // first pass, then allow quiet attacks as well. Both passes must
+    // answer every legal defense to establish a win.
+    for (depth, mode, remaining) in [
+        (7, Mode::Full, budget),
+        (9, Mode::Extension, 14_000_000),
+        (9, Mode::Full, 6_000_000),
+    ] {
+        if depth > 7
+            && !candidates
+                .iter()
+                .any(|c| c.forced == Some(attacker) && c.plies.is_some_and(|n| n >= 8))
+        {
+            break;
+        }
+        // A single difficult defense can use up the entire extension.
+        // When only a few survive, give each one a separate allowance.
+        // Still share the table and cap work spent shortening known wins.
+        let separate = mode == Mode::Extension && last_defenses(candidates, attacker);
+        let mut solver = Solver {
+            mode,
+            remaining,
+            trace,
+            ..Default::default()
+        };
+        for c in &mut *candidates {
+            if separate && c.forced.is_none() {
+                let shared = solver.remaining;
+                solver.remaining = 16_000_000;
+                check(&mut solver, c, attacker, depth, 1);
+                solver.remaining = shared;
+            } else if solver.remaining > 0
+                && (c.forced.is_none()
+                    || (c.forced == Some(attacker) && c.plies.is_some_and(|n| n > depth + 1)))
+            {
+                check(&mut solver, c, attacker, depth, 1);
+            }
+        }
+    }
+    super::order(candidates, actor);
+    // A sound defense may itself force a win. Test the new leader with
+    // its own budget even if the attack starts from an empty quilt.
+    if let Some(best) = candidates.first_mut()
+        && best.forced.is_none()
+        && us.adults >= 3
+    {
+        for (depth, mode, remaining) in
+            [(8, Mode::Full, 1_600_000), (10, Mode::Extension, 6_000_000)]
+        {
+            let mut solver = Solver {
+                mode,
+                remaining,
+                trace,
+                ..Default::default()
+            };
+            check(&mut solver, best, actor, depth, 1);
+            if best.forced.is_some() {
+                break;
+            }
+        }
+    }
+}
+
+// In unfamiliar positions, also try the leading statistical suggestion.
+// The solver can use formations after each opposing reply.
+fn first_cat(s: &GameState, best: &mut Candidate, trace: Option<&Trace>) {
+    if !matches!(
+        best.action,
+        Action::Place {
+            kind: Kind::Cat,
+            ..
+        }
+    ) || best.forced.is_some()
+    {
+        return;
+    }
+    let mut solver = Solver {
+        mode: Mode::Responses,
+        remaining: 100_000_000,
+        trace,
+        ..Default::default()
+    };
+    check(&mut solver, best, s.actor(), 14, 1);
+}
+
+fn first_cat_reply(p: &GameState, trace: Option<&Trace>) -> Option<(Action, u8)> {
+    if !matches!(p.phase, Phase::Placement) {
+        return None;
+    }
+    // Unassisted search supplies the candidate without recursing into
+    // the reserve check. Retain the trace for later replay of a proof.
+    let mut reply = super::ranked(p, 10_000, false, trace).into_iter().next()?;
+    first_cat(p, &mut reply, trace);
+    (reply.forced == Some(p.turn)).then_some((reply.action, reply.plies?))
+}
+
+// A promotion can more than double the number of replies on subsequent
+// turns. Test the smaller branches first. Give the others more time if
+// a threat is verified. No candidate inherits a different move's proof.
+fn first_cat_defenses(s: &GameState, candidates: &mut [Candidate], trace: Option<&Trace>) {
+    let actor = s.actor();
+    let before = Board::from_state(s, actor).0[0];
+    let mut solver = Solver {
+        mode: Mode::Responses,
+        trace,
+        remaining: 18_000_000,
+        ..Default::default()
+    };
+    let mut extended = false;
+    for promoted in [false, true] {
+        for c in &mut *candidates {
+            if c.forced.is_some() || solver.remaining == 0 {
+                continue;
+            }
+            let p = &c.result.state;
+            let after = Board::from_state(p, 1 - actor);
+            if (after.0[1].adults > before.adults) != promoted {
+                continue;
+            }
+            let limit = if matches!(p.phase, Phase::Graduation { .. }) {
+                FORMATION_DEPTH
+            } else if let Some((_, d)) = after.responses().next() {
+                d
+            } else {
+                continue;
+            };
+            check(&mut solver, c, 1 - actor, limit, 1);
+            if !extended && c.forced.is_some() {
+                solver.remaining += 130_000_000;
+                extended = true;
+            }
+        }
+    }
+    super::order(candidates, actor);
+    if let Some(best) = candidates.first_mut()
+        && best.forced.is_none()
+        && let Some((reply, limit)) = first_cat_reply(&best.result.state, trace)
+    {
+        best.forced = Some(1 - actor);
+        best.plies = Some(limit + 1);
+        best.value = f64::from(actor);
+        best.reply = Some(reply);
+    }
+}
+
+fn reserve_attacks(
+    solver: &mut Solver,
+    candidates: &mut [Candidate],
+    actor: u8,
+    hints: impl Iterator<Item = (u8, u8)>,
+) {
+    for (code, depth) in hints {
+        let action = decode(code);
+        if let Some(c) = candidates
+            .iter_mut()
+            .find(|c| c.forced.is_none() && c.action == action)
+        {
+            check(solver, c, actor, depth - 1, 1);
+        }
+    }
+}
+
+// A single response can be learned at several horizons. Recheck long
+// proofs with a shorter limit, independently of the earlier search budget.
+pub(super) fn shorten(s: &GameState, candidates: &mut [Candidate], trace: Option<&Trace>) {
+    if !matches!(s.phase, Phase::Placement)
+        || !candidates.iter().any(|c| matches!(c.plies, Some(19..)))
+    {
+        return;
+    }
+    let mut solver = Solver {
+        mode: Mode::Responses,
+        trace,
+        remaining: 8_000_000,
+        ..Default::default()
+    };
+    for c in &mut *candidates {
+        if let (Some(winner), Some(19..)) = (c.forced, c.plies) {
+            let depth = if winner == s.actor() { 16 } else { 17 };
+            check(&mut solver, c, winner, depth, 1);
+        }
+    }
+    super::order(candidates, s.actor());
+}
+
+// Check both sides of a change in reserves. A graduation or an ejection
+// can suddenly make a cat available, even if no adult pair was visible.
+pub(super) fn review_reserves(s: &GameState, candidates: &mut [Candidate], trace: Option<&Trace>) {
+    if !matches!(s.phase, Phase::Placement) {
+        return;
+    }
+    let actor = s.actor();
+    let board = Board::from_state(s, actor);
+    let [us, them] = board.0;
+    if them.adults >= 5 && them.cats == 0 {
+        first_cat_defenses(s, candidates, trace);
+    }
+    let mut solver = Solver {
+        mode: Mode::Responses,
+        trace,
+        remaining: 140_000_000,
+        ..Default::default()
+    };
+    if us.adults >= 5 && us.cats == 0 {
+        reserve_attacks(&mut solver, candidates, actor, board.responses());
+        if let Some(best) = candidates.first_mut() {
+            first_cat(s, best, trace);
+        }
+    } else if us.adults >= 5
+        && (us.cats.count_ones() + 1 >= u32::from(us.adults)
+            || board
+                .responses()
+                .next()
+                .is_some_and(|(_, d)| d >= FORMATION_DEPTH))
+    {
+        // Try a retrieval or the last cat. A long forcing attack can
+        // also exploit an opponent's empty reserve before they restock.
+        solver.remaining = 12_000_000;
+        reserve_attacks(&mut solver, candidates, actor, board.responses());
+    } else if us.before_promotion() && them.adults == 0 {
+        // Search back through the graduation, so the move enabling the
+        // combination gets the same verdict as the position it creates.
+        reserve_attacks(&mut solver, candidates, actor, board.promotions());
+    } else if them.before_promotion() && us.adults == 0 {
+        for c in &mut *candidates {
+            let p = &c.result.state;
+            if c.forced.is_none()
+                && matches!(p.phase, Phase::Placement)
+                && Board::from_state(p, 1 - actor)
+                    .promotions()
+                    .next()
+                    .is_some()
+            {
+                check(&mut solver, c, 1 - actor, PROMOTION_DEPTH, 1);
+            }
+        }
+    } else if them.adults < 5 || them.cats != 0 {
+        return;
+    }
+    super::order(candidates, actor);
+}
+
 /// Full-width search for offline strategy verification. Resolve the shortest
 /// horizon first and use rules order for ties, independently of the scores.
 /// No such search runs in a request handler. Returns None if the requested
-/// horizon exceeds 15 further placements after the current action.
+/// horizon exceeds 21 further placements after the current action.
 pub fn winning_action(s: &GameState, limit: u8) -> Option<(Action, u8)> {
     let actor = s.actor();
     let cost = u8::from(matches!(s.phase, Phase::Placement));
@@ -797,6 +1321,13 @@ pub fn winning_action(s: &GameState, limit: u8) -> Option<(Action, u8)> {
         })
         .collect::<Vec<_>>();
     for d in 0..=remaining {
+        // Start with the small table for short tactics. For a larger
+        // tree, order the inner search by threats, keeping the exact
+        // depth and the original rules order for the root action.
+        if d == 10 {
+            engine.mode = Mode::Study;
+            engine.table = Vec::new();
+        }
         for (a, child) in &actions {
             if d != 0 && (next(child) == actor) != (d % 2 == 1) {
                 continue;
@@ -887,6 +1418,50 @@ mod tests {
                 seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
                 let a = actions.swap_remove((seed >> 32) as usize % actions.len());
                 state = state.apply(state.actor(), a).unwrap().state;
+            }
+        }
+    }
+
+    #[test]
+    fn immediate_wins_cover_every_pair_and_blocked_gap() {
+        let mut a = QUILT;
+        while a != 0 {
+            let p = take(&mut a);
+            let mut b = a;
+            while b != 0 {
+                let q = take(&mut b);
+                let cats = p | q;
+                // Keep a gap open while blocking one or both outward nudges.
+                let mut supports = 0;
+                for d in AXES {
+                    let gap = (cats << d) & (cats >> d) & QUILT;
+                    supports |= (gap << (2 * d)) | (gap >> (2 * d));
+                }
+                for blocked in [
+                    0,
+                    neighbors(p),
+                    neighbors(q),
+                    supports,
+                    supports & neighbors(p),
+                    supports & neighbors(q),
+                ] {
+                    let mut board = Board::default();
+                    board.0[0] = Side {
+                        all: cats,
+                        cats,
+                        adults: 3,
+                    };
+                    board.0[1].all = blocked & QUILT & !cats;
+                    let mut cells = QUILT & !board.occupied();
+                    let mut expected = false;
+                    while cells != 0 {
+                        if matches!(board.place(0, take(&mut cells), true), Turn::Won) {
+                            expected = true;
+                            break;
+                        }
+                    }
+                    assert_eq!(board.wins_now(0), expected, "{board:?}");
+                }
             }
         }
     }

@@ -46,21 +46,23 @@ def add(position, depth, move):
 
 votes = collections.defaultdict(collections.Counter)
 limits = collections.defaultdict(collections.Counter)
-for line in Path(sys.argv[1]).read_text().splitlines():
-    state, bound, action = line.split()
-    add(state, int(bound), action)
-for path in sys.argv[2:]:
-    for state, (winner, bound, action) in json.loads(Path(path).read_text()).items():
-        if action:
-            assert int(state[1]) == winner
-            add(state, bound, action)
 
-# Store one orientation. Low seven bytes hold the padded board. The
-# eighth byte counts the following (placement, search limit) byte pairs.
-out = bytearray()
-for key, counts in sorted(votes.items()):
-    out.extend(key.to_bytes(7, "little"))
-    out.append(len(counts))
-    for code in sorted(counts, key=lambda c: (-limits[key][c], -counts[c], c)):
-        out.extend([code, limits[key][code]])
-sys.stdout.buffer.write(out)
+if __name__ == "__main__":
+    for line in Path(sys.argv[1]).read_text().splitlines():
+        state, bound, action = line.split()
+        add(state, int(bound), action)
+    for path in sys.argv[2:]:
+        for state, (winner, bound, action) in json.loads(Path(path).read_text()).items():
+            if action:
+                assert int(state[1]) == winner
+                add(state, bound, action)
+
+    # Store one orientation. Low seven bytes hold the padded board. The
+    # eighth byte counts the following (placement, search limit) byte pairs.
+    out = bytearray()
+    for key, counts in sorted(votes.items()):
+        out.extend(key.to_bytes(7, "little"))
+        out.append(len(counts))
+        for code in sorted(counts, key=lambda c: (-limits[key][c], -counts[c], c)):
+            out.extend([code, limits[key][code]])
+    sys.stdout.buffer.write(out)

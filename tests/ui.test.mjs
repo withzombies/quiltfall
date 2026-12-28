@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   canPlace,
+  catSupply,
   poolCounts,
   acceptSnapshot,
   turnMessage,
@@ -27,6 +28,64 @@ const snapshot = (revision = 1) => ({
     },
   },
   effects: [],
+});
+
+test("the F4 graduation creates one cat and brings two adults back", () => {
+  const before = {
+    pieces: [
+      { id: 0, owner: 0, kind: "cat", pos: { x: 5, y: 2 } },
+      { id: 2, owner: 0, kind: "kitten", pos: null },
+      { id: 5, owner: 0, kind: "cat", pos: { x: 5, y: 4 } },
+      { id: 8, owner: 1, kind: "cat", pos: null },
+      { id: 10, owner: 1, kind: "kitten", pos: { x: 5, y: 1 } },
+    ],
+  };
+  const after = {
+    pieces: before.pieces.map((p) =>
+      p.owner === 0 ? { ...p, pos: null, kind: "cat" } : p,
+    ),
+  };
+  assert.deepEqual(catSupply(before, after, 0), {
+    promoted: 1,
+    returned: 2,
+    reserve: 3,
+    active: 0,
+  });
+  assert.deepEqual(catSupply(before, after, 1), {
+    promoted: 0,
+    returned: 0,
+    reserve: 1,
+    active: 0,
+  });
+});
+
+test("an opposing graduation can remove two active cats and add a new one", () => {
+  const before = {
+    pieces: [
+      { id: 8, owner: 1, kind: "cat", pos: { x: 3, y: 5 } },
+      { id: 9, owner: 1, kind: "kitten", pos: { x: 3, y: 4 } },
+      { id: 11, owner: 1, kind: "cat", pos: { x: 3, y: 2 } },
+      { id: 12, owner: 1, kind: "cat", pos: { x: 3, y: 1 } },
+      { id: 13, owner: 1, kind: "cat", pos: { x: 5, y: 2 } },
+      { id: 14, owner: 1, kind: "cat", pos: null },
+      { id: 15, owner: 1, kind: "cat", pos: null },
+    ],
+  };
+  const after = {
+    pieces: before.pieces.map((p) =>
+      [9, 11, 13].includes(p.id)
+        ? { ...p, pos: null, kind: "cat" }
+        : p.id === 12
+          ? { ...p, pos: { x: 4, y: 1 } }
+          : p,
+    ),
+  };
+  assert.deepEqual(catSupply(before, after, 1), {
+    promoted: 1,
+    returned: 2,
+    reserve: 5,
+    active: 2,
+  });
 });
 
 test("only the active player can place an available piece on an empty square", () => {

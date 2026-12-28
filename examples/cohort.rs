@@ -407,7 +407,10 @@ fn league(round: usize, fit: Weights, champ: Weights) -> [Weights; 4] {
 fn main() {
     let args = std::env::args().collect::<Vec<_>>();
     if args[1] == "calibration" {
-        return calibration::run(args[2].parse().unwrap());
+        let start = args
+            .get(3)
+            .map_or(0, |s| s.parse().expect("starting index"));
+        return calibration::run(args[2].parse().unwrap(), start);
     }
     if args[1] == "corners" {
         return corners::run(args[2].parse().unwrap());

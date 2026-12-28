@@ -1,6 +1,7 @@
 import {
   acceptSnapshot,
   canPlace,
+  catSupply,
   cellLabel,
   decisionPlayer,
   poolCounts,
@@ -318,6 +319,13 @@ function reviewReason(row) {
     ? `${opponent} can ${a.winning_reply ? "win immediately" : "force a win within " + replyLimit + " placements"} with ${escape(actionName(reply, row.step.state))}.`
     : "";
   if (a.forced === row.actor) {
+    if (a.only_winning_move && a.suggested_replies?.legal) {
+      const n = a.suggested_replies.legal;
+      const against = n === 1 ? "the only reply" : `all ${n} replies`;
+      const played = escape(actionName(row.action, row.before));
+      const refutation = counter ? ` After ${played}, ${counter}` : "";
+      return `${suggested} is the only winning move. It wins${placementLimit(a.forced_in)} against ${against}.${refutation}`;
+    }
     if (a.played_forced === row.actor) {
       if (row.step.state.phase.type === "finished")
         return "This move wins immediately.";
@@ -337,10 +345,12 @@ function reviewReason(row) {
           : "";
       return `${counter || "The opponent can force a win."}${delay}`;
     }
-    return (
-      counter ||
-      "This choice allows a forced win. The search found no forced loss after the suggestion."
-    );
+    const warning = counter || "This choice allows a forced win.";
+    // All proven losses tie for last place. Rank 2 therefore leaves
+    // exactly one option without a proven loss, even if many moves tie.
+    return a.rank === 2
+      ? `${warning} ${suggested} is the only defense found.`
+      : `${warning} The search found no forced loss after ${suggested}.`;
   }
   const played = a.played_replies;
   const best = a.suggested_replies;
@@ -411,29 +421,52 @@ function cornerNote(row) {
   return "";
 }
 
+function defenseNote(row) {
+  const a = row.analysis;
+  if (!a.suggested_only_reply || !a.suggested_replies) return "";
+  const other = escape(current.game.players[1 - row.actor].name);
+  const move = escape(actionName(a.suggested, row.before));
+  const reply = escape(actionName(a.suggested_only_reply, a.state));
+  return `<p>After ${move}, ${other} has ${a.suggested_replies.legal} replies. Only ${reply} avoids a proven loss.</p>`;
+}
+
 function reserveNote(row) {
   const a = row.analysis;
+  if (a.forced === row.actor) {
+    const playedWins = a.played_forced === row.actor;
+    const move = playedWins ? row.action : a.suggested;
+    const after = playedWins ? row.step.state : a.state;
+    const other = 1 - row.actor;
+    const { promoted, returned, active } = catSupply(row.before, after, other);
+    if (promoted && returned) {
+      const name = escape(current.game.players[other].name);
+      const label = escape(actionName(move, row.before));
+      return `<p>${label} gives ${name} ${promoted} new ${promoted === 1 ? "cat" : "cats"} and sends ${returned} existing ${returned === 1 ? "cat" : "cats"} back to reserve. That leaves ${active} ${active === 1 ? "cat" : "cats"} on the quilt for ${name}.</p>`;
+    }
+  }
+  const played = catSupply(row.before, row.step.state, row.actor);
+  const earned =
+    a.played_forced === row.actor && played.promoted && played.returned;
   if (
-    a.loss <= 1 ||
-    a.forced === row.actor ||
-    (a.forced === a.played_forced && a.forced != null)
+    !earned &&
+    (played.reserve ||
+      a.loss <= 1 ||
+      (a.forced === a.played_forced && a.forced != null))
   )
     return "";
-  const adults = (state) =>
-    state.pieces.filter((p) => p.owner === row.actor && p.kind === "cat");
-  const before = adults(row.before);
-  const played = adults(row.step.state);
-  const best = adults(a.state);
-  const pool = (pieces) => pieces.filter((p) => !p.pos).length;
-  const available = pool(best);
-  if (pool(played) || !available || available <= pool(before)) return "";
-  const promoted = best.length - before.length;
-  const label = escape(actionName(a.suggested, row.before));
-  const gain =
-    promoted > 0
-      ? `promotes ${promoted} ${promoted === 1 ? "kitten" : "kittens"} and `
-      : "";
-  return `<p>${label} ${gain}leaves ${available} adult ${available === 1 ? "cat" : "cats"} in reserve. The played move leaves none.</p>`;
+  const { reserve, promoted, returned } = earned
+    ? played
+    : catSupply(row.before, a.state, row.actor);
+  if (!reserve || (!promoted && !returned)) return "";
+  const label = escape(
+    actionName(earned ? row.action : a.suggested, row.before),
+  );
+  const gains = [];
+  if (promoted)
+    gains.push(`promotes ${promoted} ${promoted === 1 ? "kitten" : "kittens"}`);
+  if (returned)
+    gains.push(`brings back ${returned} ${returned === 1 ? "cat" : "cats"}`);
+  return `<p>${label} ${gains.join(" and ")}, leaving ${reserve} adult ${reserve === 1 ? "cat" : "cats"} in reserve.${earned ? "" : " The played move leaves none."}</p>`;
 }
 
 function replyTable(row) {
@@ -520,7 +553,7 @@ function reviewPanel(session) {
     a
       ? `<div class="review-verdict"><strong>${a.grade}</strong><span>${reviewRank(row)}</span></div>
   <div class="review-score">Advantage · ${before === after ? after : `${before} → ${after}`}</div>
-  <p>${reviewReason(row)}</p>${winningOptions(row)}${reserveNote(row)}${cornerNote(row)}
+  <p>${reviewReason(row)}</p>${winningOptions(row)}${reserveNote(row)}${defenseNote(row)}${cornerNote(row)}
   <div>Best found · <b>${escape(actionName(a.suggested, row.before))}</b> · ${a.loss.toFixed(1)} pp lost</div>`
       : "Evaluating this decision…"
   }${a ? replyTable(row) : ""}</div>

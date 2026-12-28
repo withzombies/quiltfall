@@ -47,14 +47,16 @@ fn sample(seed: u64, a: Style, b: Style) -> Option<(usize, bool, Option<u8>, f64
     None
 }
 
-pub fn run(games: usize) {
+// Continuing the index also continues the seed, mirror/mixed split and
+// opponent rotation. Disjoint index ranges use disjoint seeds.
+pub fn run(games: usize, start: usize) {
     let jobs = STYLES
         .into_iter()
         .enumerate()
         .map(|(i, a)| {
             std::thread::spawn(move || {
                 let mut out = String::new();
-                for j in 0..games {
+                for j in start..start + games {
                     let b = if j % 2 == 0 {
                         a
                     } else {

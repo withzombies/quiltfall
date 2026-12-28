@@ -28,6 +28,14 @@ lto = "thin"
 codegen-units = 1
 strip = "symbols"
 
+# Optimize the CPU-bound reviewer for speed. Dependencies keep the smaller
+# release build. Test builds still check overflows and debug assertions.
+[profile.release.package.quiltfall]
+opt-level = 3
+
+[profile.test.package.quiltfall]
+opt-level = 1
+
 [profile.study]
 inherits = "release"
 opt-level = 3
